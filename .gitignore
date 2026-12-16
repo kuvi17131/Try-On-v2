@@ -1,0 +1,35 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Test & script outputs
+scripts/output/
+apps/backend/tests/output/
+playwright-report/
+test-results/
+
+# Fixture images (user-supplied or generated locally)
+scripts/fixtures/*.jpg
+scripts/fixtures/*.jpeg
+scripts/fixtures/*.png
+scripts/fixtures/*.webp
+!scripts/fixtures/.gitkeep
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Local SQLite & local private storage
+prisma/local.db*
+apps/backend/local-storage/
+apps/frontend/.env.local

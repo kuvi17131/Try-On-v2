@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TryOnStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum MeasurementUnit {
+  CM
+  IN
+}
+
+model SizeChart {
+  id         String          @id @default(uuid())
+  store_id   String
+  name       String
+  unit       MeasurementUnit @default(CM)
+  created_at DateTime        @default(now())
+  updated_at DateTime        @updatedAt
+
+  store      Store           @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  rows       SizeChartRow[]
+  products   Product[]
+
+  @@index([store_id])
+}
+
+model SizeChartRow {
+  id            String    @id @default(uuid())
+  size_chart_id String
+  size_label    String
+  height_min    Float?
+  height_max    Float?
+  chest_min     Float?
+  chest_max     Float?
+  waist_min     Float?
+  waist_max     Float?
+  hip_min       Float?
+  hip_max       Float?
+  sort_order    Int       @default(0)
+
+  size_chart    SizeChart @relation(fields: [size_chart_id], references: [id], onDelete: Cascade)
+
+  @@unique([size_chart_id, size_label])
+  @@index([size_chart_id])
+}
+
+model Store {
+  id             String        @id @default(uuid())
+  store_name     String
+  website_domain String
+  api_key_hash   String        @unique
+  created_at     DateTime      @default(now())
+
+  products       Product[]
+  users          User[]
+  uploads        Upload[]
+  tryon_jobs     TryOnJob[]
+  usage_records  UsageRecord[]
+  size_charts    SizeChart[]
+
+  @@index([website_domain])
+}
+
+model Product {
+  id                  String        @id @default(uuid())
+  store_id            String
+  external_product_id String
+  product_name        String
+  description         String?
+  price               Decimal       @db.Decimal(10, 2)
+  official_image_url  String?
+  official_image_key  String?
+  category            String
+  sizes               String[]      @default(["S", "M", "L", "XL"])
+  is_active           Boolean       @default(true)
+  try_on_enabled      Boolean       @default(true)
+  size_chart_id       String?
+  created_at          DateTime      @default(now())
+  updated_at          DateTime      @updatedAt
+
+  store               Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  size_chart          SizeChart?    @relation(fields: [size_chart_id], references: [id], onDelete: SetNull)
+  tryon_jobs          TryOnJob[]
+  usage_records       UsageRecord[]
+
+  @@unique([store_id, external_product_id])
+  @@index([store_id, is_active, category])
+  @@index([size_chart_id])
+}
+
+model User {
+  id          String     @id @default(uuid())
+  store_id    String
+  email       String?
+  session_ref String     @unique
+  created_at  DateTime   @default(now())
+
+  store       Store      @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  uploads     Upload[]
+  tryon_jobs  TryOnJob[]
+
+  @@index([store_id])
+}
+
+model Upload {
+  id                String     @id @default(uuid())
+  user_id           String
+  store_id          String
+  storage_path      String
+  original_filename String
+  mime_type         String
+  file_size         Int
+  consent_at        DateTime
+  created_at        DateTime   @default(now())
+  expires_at        DateTime
+
+  user              User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  store             Store      @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  tryon_jobs        TryOnJob[]
+
+  @@index([user_id, store_id])
+  @@index([expires_at])
+}
+
+model TryOnJob {
+  id                  String        @id @default(uuid())
+  user_id             String
+  store_id            String
+  product_id          String
+  upload_id           String
+  provider            String        @default("photoroom")
+  status              TryOnStatus   @default(PENDING)
+  active_lock_key     String?       @unique
+  result_storage_path String?
+  error_code          String?
+  error_message       String?
+  created_at          DateTime      @default(now())
+  completed_at        DateTime?
+
+  user                User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  store               Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  product             Product       @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  upload              Upload        @relation(fields: [upload_id], references: [id], onDelete: Cascade)
+  usage_records       UsageRecord[]
+
+  @@index([user_id, store_id, created_at])
+  @@index([store_id, status])
+  @@index([status, created_at])
+}
+
+model UsageRecord {
+  id                   String    @id @default(uuid())
+  store_id             String
+  job_id               String?
+  product_id           String
+  provider             String    @default("photoroom")
+  status               String
+  provider_http_status Int?
+  created_at           DateTime  @default(now())
+
+  store                Store     @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  job                  TryOnJob? @relation(fields: [job_id], references: [id], onDelete: SetNull)
+  product              Product   @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@index([created_at, status])
+  @@index([store_id, created_at])
+}

@@ -1,0 +1,35 @@
+{
+  "name": "ai-tryon-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Embeddable AI Virtual Try-On plugin for clothing e-commerce powered by Photoroom v2/edit",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=apps/backend\" \"npm run dev --workspace=apps/frontend\"",
+    "build": "npm run build --workspace=packages/shared-types && npm run build --workspace=apps/backend && npm run build --workspace=apps/frontend",
+    "test": "npm run test --workspace=apps/backend && npm run test --workspace=apps/frontend",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspace=packages/shared-types && npm run typecheck --workspace=apps/backend && npm run typecheck --workspace=apps/frontend",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "smoke-test": "tsx scripts/smoke-test.ts",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "prisma:seed": "tsx prisma/seed.ts",
+    "local:setup": "prisma generate --schema=prisma/schema.local.prisma && prisma db push --schema=prisma/schema.local.prisma && tsx prisma/seed.local.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.0",
+    "eslint": "^9.15.0",
+    "prettier": "^3.4.2",
+    "prisma": "^6.1.0",
+    "rollup": "npm:@rollup/wasm-node@^4.24.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.17.0"
+  }
+}

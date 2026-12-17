@@ -5,7 +5,6 @@ import type {
   AdminUsageHistoryItem,
   ApiErrorEnvelope,
   GarmentImageQualityReport,
-  HealthResponse,
   ProductAudience,
   ProductDTO,
   ProductListResponse,
@@ -16,7 +15,6 @@ import type {
   SizeRecommendationResponse,
   TryOnGenerateRequest,
   TryOnGenerateResponse,
-  TryOnHistoryResponse,
   TryOnJobResponse,
   UploadResponse,
   UploadSection,
@@ -51,12 +49,6 @@ export function getStoreKey(override?: string): string {
     if (saved) return saved;
   }
   return DEFAULT_STORE_KEY;
-}
-
-export function setStoreKey(key: string): void {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(STORE_KEY_STORAGE, key.trim());
-  }
 }
 
 export function getSessionToken(): string | null {
@@ -116,10 +108,6 @@ export async function apiRequest<T>(
   }
 
   return (await response.json()) as T;
-}
-
-export async function fetchHealth(apiBase?: string): Promise<HealthResponse> {
-  return apiRequest<HealthResponse>('/api/health', { apiBase });
 }
 
 export async function fetchProducts(
@@ -192,13 +180,6 @@ export async function fetchTryOnJob(
   opts?: { apiBase?: string; storeKey?: string },
 ): Promise<TryOnJobResponse> {
   return apiRequest<TryOnJobResponse>(`/api/v1/tryon/${jobId}`, opts);
-}
-
-export async function fetchTryOnHistory(opts?: {
-  apiBase?: string;
-  storeKey?: string;
-}): Promise<TryOnHistoryResponse> {
-  return apiRequest<TryOnHistoryResponse>('/api/v1/tryon/history', opts);
 }
 
 export async function deleteTryOnPhotoAndResult(

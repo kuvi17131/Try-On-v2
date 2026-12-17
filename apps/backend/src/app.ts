@@ -103,34 +103,32 @@ export function createApp(deps: AppDependencies = {}): Express {
     res.json(payload);
   });
 
-  if (env.STORAGE_DRIVER === 'local') {
-    app.get('/api/v1/storage/signed', async (req, res, next) => {
-      try {
-        const path = typeof req.query.path === 'string' ? req.query.path : '';
-        const exp = Number(req.query.exp);
-        const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
+  app.get('/api/v1/storage/signed', async (req, res, next) => {
+    try {
+      const path = typeof req.query.path === 'string' ? req.query.path : '';
+      const exp = Number(req.query.exp);
+      const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
 
-        if (!path || !sig || !LocalStorageService.verifySignature(path, exp, sig, env.SESSION_SECRET)) {
-          res.status(403).json({
-            error: { code: 'INVALID_SIGNED_URL', message: 'Signed URL is invalid or expired.' },
-          });
-          return;
-        }
-
-        const buf = await getStorageService().downloadPrivateObject(path);
-        const contentType = path.endsWith('.png')
-          ? 'image/png'
-          : path.endsWith('.webp')
-            ? 'image/webp'
-            : 'image/jpeg';
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Cache-Control', 'private, max-age=300');
-        res.send(buf);
-      } catch (err) {
-        next(err);
+      if (!path || !sig || !LocalStorageService.verifySignature(path, exp, sig, env.SESSION_SECRET)) {
+        res.status(403).json({
+          error: { code: 'INVALID_SIGNED_URL', message: 'Signed URL is invalid or expired.' },
+        });
+        return;
       }
-    });
-  }
+
+      const buf = await getStorageService().downloadPrivateObject(path);
+      const contentType = path.endsWith('.png')
+        ? 'image/png'
+        : path.endsWith('.webp')
+          ? 'image/webp'
+          : 'image/jpeg';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.send(buf);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   const storeAuth = createStoreAuthMiddleware(deps.storeRepo);
   const shopperSession = createShopperSessionMiddleware(deps.userRepo);

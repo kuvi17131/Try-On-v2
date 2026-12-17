@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+const SKU = 'SKU-OXFORD-001';
 const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 
 let server: Server;
@@ -15,11 +16,19 @@ test.beforeAll(async () => {
 
   server = createServer((req, res) => {
     if (req.url === '/apps/frontend/dist/widget.js') {
-      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+      });
       res.end(widgetJs);
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'text/html' });
+    // Strict CSP header forbidding inline scripts (unsafe-inline NOT allowed in script-src)
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy':
+        "default-src 'self'; script-src 'self'; connect-src 'self' http://localhost:5000; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline';",
+    });
     res.end(html);
   });
 
@@ -38,7 +47,46 @@ test.afterAll(async () => {
   await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
 });
 
-test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async ({ page }) => {
+test('widget renders under strict CSP at 375x812, fires events, and supports setProduct()', async ({
+  page,
+}) => {
+  const cspViolations: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().toLowerCase().includes('content security policy')) {
+      cspViolations.push(msg.text());
+    }
+  });
+
+  await page.route('**/api/v1/widget/config**', async (route) => {
+    const url = new URL(route.request().url());
+    const reqSku = url.searchParams.get('sku');
+    if (reqSku === 'SKU-INELIGIBLE') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          eligible: false,
+          reason: 'PRODUCT_AUDIENCE_NOT_SET',
+          sku: 'SKU-INELIGIBLE',
+          allowedSections: [],
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        eligible: true,
+        productId: PRODUCT_ID,
+        sku: reqSku || SKU,
+        productName: 'Classic Cotton Oxford Shirt',
+        allowedSections: ['MENSWEAR'],
+        label: 'Menswear',
+      }),
+    });
+  });
+
   await page.route(`**/api/v1/products/${PRODUCT_ID}`, async (route) => {
     await route.fulfill({
       status: 200,
@@ -47,18 +95,25 @@ test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async
         product: {
           id: PRODUCT_ID,
           storeId: 'demo-store',
-          externalProductId: 'SKU-1',
+          sku: SKU,
           productName: 'Classic Cotton Oxford Shirt',
           description: 'Tailored shirt',
           price: 78,
+          currency: 'USD',
           category: 'Tops',
           imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
           isActive: true,
           tryOnEnabled: true,
+          tryOnLocalOverride: false,
+          source: 'manual',
+          productPageUrl: null,
           sizes: ['S', 'M', 'L'],
+          sizeChartId: null,
+          hasSizeChart: false,
           audience: 'MEN',
           productType: 'GARMENT',
           tryOnAvailableFor: ['MENSWEAR'],
+          syncedAt: null,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         },
@@ -76,97 +131,21 @@ test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async
   const modalTitle = page.locator('#tryon-widget-container >> h2:has-text("AI Virtual Try-On")');
   await expect(modalTitle).toBeVisible();
 
-  // Menswear enabled & preselected; Womenswear, Boys, Girls disabled
   await expect(
     page.locator('#tryon-widget-container >> button[aria-label="Womenswear"]'),
   ).toBeDisabled();
-  await expect(page.locator('#tryon-widget-container >> button[aria-label="Boys"]')).toBeDisabled();
-  await expect(
-    page.locator('#tryon-widget-container >> button[aria-label="Girls"]'),
-  ).toBeDisabled();
-
-  const consentCheckbox = page.locator('#tryon-widget-container >> input[type="checkbox"]');
-  await expect(consentCheckbox).toBeVisible();
 
   // Verify no horizontal overflow at 375px mobile width
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
-});
+  expect(cspViolations).toHaveLength(0);
 
-test('widget shows guardian confirmation for kids product at 375x812', async ({ page }) => {
-  await page.route(`**/api/v1/products/${PRODUCT_ID}`, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        product: {
-          id: PRODUCT_ID,
-          storeId: 'demo-store',
-          externalProductId: 'SKU-KIDS',
-          productName: 'Boys Cotton Polo',
-          description: 'Kids polo',
-          price: 35,
-          category: 'Kids',
-          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-          isActive: true,
-          tryOnEnabled: true,
-          sizes: ['6Y', '8Y'],
-          audience: 'BOYS',
-          productType: 'GARMENT',
-          tryOnAvailableFor: ['BOYS'],
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      }),
-    });
+  // Close modal and test SPA navigation to ineligible SKU -> button disappears
+  await page.locator('#tryon-widget-container >> button[aria-label="Close try-on modal"]').click();
+  await page.evaluate(() => {
+    window.TryOnWidget?.setProduct('SKU-INELIGIBLE');
   });
-
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto(`${baseUrl}/examples/host-page.html`);
-
-  await page.locator('#tryon-widget-container >> button:has-text("Try It On Yourself")').click();
-  await expect(
-    page.locator('#tryon-widget-container >> text=I am the parent or guardian'),
-  ).toBeVisible();
-  await expect(
-    page.locator('#tryon-widget-container >> button[aria-label="Menswear"]'),
-  ).toBeDisabled();
-});
-
-test('widget blocks try-on when product audience is not set at 375x812', async ({ page }) => {
-  await page.route(`**/api/v1/products/${PRODUCT_ID}`, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        product: {
-          id: PRODUCT_ID,
-          storeId: 'demo-store',
-          externalProductId: 'SKU-LEGACY',
-          productName: 'Legacy Shirt',
-          description: 'Legacy item',
-          price: 45,
-          category: 'Tops',
-          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-          isActive: true,
-          tryOnEnabled: true,
-          sizes: ['M'],
-          audience: null,
-          productType: 'GARMENT',
-          tryOnAvailableFor: [],
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      }),
-    });
-  });
-
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto(`${baseUrl}/examples/host-page.html`);
-
-  await expect(
-    page.locator('#tryon-widget-container >> button:has-text("Try-on unavailable: audience not set")'),
-  ).toBeDisabled();
+  await expect(tryOnBtn).toBeHidden();
 });

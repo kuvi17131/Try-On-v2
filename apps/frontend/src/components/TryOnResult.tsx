@@ -8,7 +8,7 @@ interface TryOnResultProps {
   isDeleting: boolean;
   onTryAgain: () => void;
   onBackToProduct: () => void;
-  onAddToCart: (productId: string, size: string) => void;
+  onAddToCart?: (productId: string, size: string) => void;
   onDeletePhotoAndResult: () => void;
 }
 
@@ -66,14 +66,16 @@ export function TryOnResult({
       </p>
 
       <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
-        <button
-          type="button"
-          onClick={() => onAddToCart(job.productId, selectedSize)}
-          className="col-span-2 flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-800"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          Add to Cart ({selectedSize})
-        </button>
+        {onAddToCart && (
+          <button
+            type="button"
+            onClick={() => onAddToCart(job.productId, selectedSize)}
+            className="col-span-2 flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-800"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            Add to Cart ({selectedSize})
+          </button>
+        )}
 
         {job.resultUrl && (
           <a

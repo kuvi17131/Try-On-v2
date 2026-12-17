@@ -1,13 +1,17 @@
+import pino from 'pino';
+
 const REDACTED_KEYS = new Set([
   'authorization',
   'cookie',
   'set-cookie',
   'x-api-key',
+  'x-store-key',
+  'x-integration-secret',
+  'x-session-token',
   'api_key',
   'apikey',
   'photoroom_api_key',
-  'supabase_service_role_key',
-  'supabase_anon_key',
+  'magento_integration_token',
   'session_secret',
   'password',
   'passwordhash',
@@ -23,7 +27,7 @@ function redactString(value: string): string {
   return value
     .replace(/sandbox_[A-Za-z0-9_-]+/g, 'sandbox_[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(/https?:\/\/[^\s]*token=[^\s&]+/gi, '[REDACTED_SIGNED_URL]');
+    .replace(/https?:\/\/[^\s]*?(token|sig)=[^\s&]+/gi, '[REDACTED_SIGNED_URL]');
 }
 
 export function redactValue(value: unknown, depth = 0): unknown {
@@ -46,27 +50,32 @@ export function redactValue(value: unknown, depth = 0): unknown {
   return value;
 }
 
-type LogLevel = 'info' | 'warn' | 'error';
-
-function writeLog(level: LogLevel, message: string, meta?: Record<string, unknown>): void {
-  const entry = {
-    timestamp: new Date().toISOString(),
-    level,
-    message: redactString(message),
-    ...(meta ? (redactValue(meta) as Record<string, unknown>) : {}),
-  };
-  const line = JSON.stringify(entry);
-  if (level === 'error') {
-    console.error(line);
-  } else if (level === 'warn') {
-    console.warn(line);
-  } else {
-    console.log(line);
-  }
-}
+const pinoInstance = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  redact: {
+    paths: [
+      'authorization',
+      'cookie',
+      'x-api-key',
+      'x-store-key',
+      'x-integration-secret',
+      'token',
+      'secret',
+      'password',
+      'signedUrl',
+      'resultUrl',
+    ],
+    censor: '[REDACTED]',
+  },
+  base: undefined,
+  timestamp: pino.stdTimeFunctions.isoTime,
+});
 
 export const logger = {
-  info: (message: string, meta?: Record<string, unknown>) => writeLog('info', message, meta),
-  warn: (message: string, meta?: Record<string, unknown>) => writeLog('warn', message, meta),
-  error: (message: string, meta?: Record<string, unknown>) => writeLog('error', message, meta),
+  info: (message: string, meta?: Record<string, unknown>) =>
+    pinoInstance.info(meta ? (redactValue(meta) as Record<string, unknown>) : {}, redactString(message)),
+  warn: (message: string, meta?: Record<string, unknown>) =>
+    pinoInstance.warn(meta ? (redactValue(meta) as Record<string, unknown>) : {}, redactString(message)),
+  error: (message: string, meta?: Record<string, unknown>) =>
+    pinoInstance.error(meta ? (redactValue(meta) as Record<string, unknown>) : {}, redactString(message)),
 };

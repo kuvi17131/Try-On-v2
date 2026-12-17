@@ -1,0 +1,20 @@
+<?php
+/** @var \Magento\Framework\View\Element\Template $block */
+/** @var \Magento\Framework\Escaper $escaper */
+/** @var \Vendor\AiTryOn\ViewModel\TryOnConfig $vm */
+$vm = $block->getData('view_model');
+if (!$vm || !$vm->isEnabled()) {
+    return;
+}
+$apiBase = $vm->getApiBaseUrl();
+?>
+<div id="tryon-widget-container" class="tryon-widget-mount"></div>
+<script
+    src="<?= $escaper->escapeUrl($apiBase . '/widget/widget.js') ?>"
+    data-store-key="<?= $escaper->escapeHtmlAttr($vm->getStoreKey()) ?>"
+    data-api-base="<?= $escaper->escapeHtmlAttr($apiBase) ?>"
+    data-sku="<?= $escaper->escapeHtmlAttr($vm->getCurrentSku()) ?>"
+    data-mount="#tryon-widget-container"
+    data-add-to-cart-selector="#product-addtocart-button"
+    defer
+></script>

@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tryon
+      POSTGRES_PASSWORD: tryon_dev_password
+      POSTGRES_DB: tryon_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - tryon_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tryon -d tryon_db']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '5000:5000'
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:5000}
+      DATABASE_URL: postgresql://tryon:tryon_dev_password@postgres:5432/tryon_db
+      LOCAL_STORAGE_DIR: /app/local-storage
+      PHOTOROOM_MODE: ${PHOTOROOM_MODE:-sandbox}
+      PHOTOROOM_API_KEY: ${PHOTOROOM_API_KEY:-sandbox_YOUR_API_KEY}
+      PHOTOROOM_API_URL: ${PHOTOROOM_API_URL:-https://image-api.photoroom.com/v2/edit}
+      SESSION_SECRET: ${SESSION_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-$2b$10$replaceWithBcryptHashOfYourAdminPassword}
+      INTEGRATION_IMAGE_HOSTS: ${INTEGRATION_IMAGE_HOSTS:-}
+    volumes:
+      - tryon_storage:/app/local-storage
+
+volumes:
+  tryon_pgdata:
+  tryon_storage:

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ProductService } from '../services/product.service.js';
-import { unauthorized } from '../utils/errors.js';
+import { badRequest, unauthorized } from '../utils/errors.js';
 import {
   listProductsQuerySchema,
   productIdParamsSchema,
@@ -24,9 +24,30 @@ export class ProductController {
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       if (!req.store) throw unauthorized('STORE_REQUIRED', 'Store authentication required.');
-      const { id } = productIdParamsSchema.parse(req.params);
-      const product = await this.productService.getActiveProduct(req.store.id, id);
+      const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+      if (!rawId) {
+        throw badRequest('PRODUCT_ID_REQUIRED', 'Product ID or SKU is required.');
+      }
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
+      const product = isUuid
+        ? await this.productService.getActiveProduct(req.store.id, rawId)
+        : await this.productService.getActiveProductBySku(req.store.id, rawId);
       res.json({ product });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getWidgetConfig = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.store) throw unauthorized('STORE_REQUIRED', 'Store authentication required.');
+      const sku = typeof req.query.sku === 'string' ? req.query.sku.trim() : '';
+      if (!sku) {
+        throw badRequest('SKU_REQUIRED', 'Query parameter "sku" is required.');
+      }
+      const config = await this.productService.getWidgetConfig(req.store.id, sku);
+      res.setHeader('Cache-Control', 'private, max-age=60');
+      res.json(config);
     } catch (err) {
       next(err);
     }

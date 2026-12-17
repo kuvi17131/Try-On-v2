@@ -15,9 +15,10 @@ import { getEnv } from '../config/env.js';
 import { getPrisma } from '../config/prisma.js';
 import { ADMIN_COOKIE_NAME, signAdminToken } from '../middleware/adminAuth.js';
 import { getTryOnProvider } from '../providers/photoroom.provider.js';
+import { runCatalogueSync, toSyncRunDTO } from '../catalogue/catalogueSync.runner.js';
 import { ProductRepository } from '../repositories/product.repository.js';
 import { SizeChartRepository, toSizeChartDTO } from '../repositories/sizeChart.repository.js';
-import { StoreRepository } from '../repositories/store.repository.js';
+import { StoreRepository, parseAllowedOrigins } from '../repositories/store.repository.js';
 import { TryOnRepository } from '../repositories/tryon.repository.js';
 import { getStorageService } from '../services/storage.service.js';
 import { UsageService } from '../services/usage.service.js';
@@ -30,6 +31,7 @@ import {
   adminCsvImportSchema,
   adminLoginSchema,
   adminSizeChartSchema,
+  adminUpdateAllowedOriginsSchema,
   adminUpdateProductSchema,
 } from '../validators/admin.validator.js';
 
@@ -85,6 +87,8 @@ export class AdminController {
           id: s.id,
           storeName: s.store_name,
           websiteDomain: s.website_domain,
+          allowedOrigins: parseAllowedOrigins(s),
+          hasIntegrationSecret: Boolean(s.integration_secret_hash),
           createdAt: s.created_at.toISOString(),
         })),
       });
@@ -114,6 +118,71 @@ export class AdminController {
     }
   };
 
+  rotateIntegrationSecret = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const storeId = typeof req.params.storeId === 'string' ? req.params.storeId : '';
+      if (!storeId) throw badRequest('STORE_ID_REQUIRED', 'Store ID is required.');
+      const store = await this.storeRepo.findById(storeId);
+      if (!store) throw notFound('STORE_NOT_FOUND', 'Store not found.');
+
+      const plaintextSecret = `tryon_sec_${randomBytes(24).toString('hex')}`;
+      const newHash = sha256Hex(plaintextSecret);
+      await this.storeRepo.rotateIntegrationSecretHash(store.id, newHash);
+
+      res.json({
+        storeId: store.id,
+        integrationSecret: plaintextSecret,
+        note: 'Copy this server API secret now. It will not be shown again.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateAllowedOrigins = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const storeId = typeof req.params.storeId === 'string' ? req.params.storeId : '';
+      if (!storeId) throw badRequest('STORE_ID_REQUIRED', 'Store ID is required.');
+      const store = await this.storeRepo.findById(storeId);
+      if (!store) throw notFound('STORE_NOT_FOUND', 'Store not found.');
+
+      const body = adminUpdateAllowedOriginsSchema.parse(req.body);
+      const updated = await this.storeRepo.updateAllowedOrigins(store.id, body.origins);
+      res.json({
+        storeId: updated.id,
+        allowedOrigins: parseAllowedOrigins(updated),
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listSyncRuns = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const runs = await getPrisma().syncRun.findMany({
+        orderBy: { started_at: 'desc' },
+        take: 20,
+      });
+      res.json({ syncRuns: runs.map(toSyncRunDTO) });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  triggerMagentoSync = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const storeId =
+        typeof req.body?.storeId === 'string'
+          ? req.body.storeId
+          : (await this.storeRepo.listAll())[0]?.id;
+      if (!storeId) throw badRequest('STORE_ID_REQUIRED', 'Store ID is required.');
+      const result = await runCatalogueSync({ storeId });
+      res.json({ syncRun: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   listProducts = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const products = await this.productRepo.listAllForAdmin();
@@ -126,14 +195,18 @@ export class AdminController {
           return {
             id: p.id,
             storeId: p.store_id,
-            externalProductId: p.external_product_id,
+            sku: p.sku,
             productName: p.product_name,
             description: p.description,
             price: Number(p.price),
+            currency: p.currency ?? 'USD',
             category: p.category,
             imageUrl,
             isActive: p.is_active,
             tryOnEnabled: p.try_on_enabled,
+            tryOnLocalOverride: p.try_on_local_override ?? false,
+            source: p.source ?? 'manual',
+            productPageUrl: p.product_page_url ?? null,
             sizes: Array.isArray(p.sizes)
               ? p.sizes
               : String(p.sizes)
@@ -147,6 +220,7 @@ export class AdminController {
             tryOnAvailableFor: getCompatibleSections(
               (p.audience as ProductAudience | null) ?? null,
             ),
+            syncedAt: p.synced_at ? p.synced_at.toISOString() : null,
             hasOfficialImageKey: Boolean(p.official_image_key),
             officialImageUrl: p.official_image_url,
             createdAt: p.created_at.toISOString(),
@@ -190,14 +264,14 @@ export class AdminController {
         );
       }
 
-      const storageKey = `garments/${body.storeId}/${body.externalProductId}-${Date.now()}.jpg`;
+      const storageKey = `garments/${body.storeId}/${body.sku}-${Date.now()}.jpg`;
       const jpegBuffer = await sharp(validBuffer).jpeg({ quality: 90 }).toBuffer();
       await getStorageService().uploadPrivateObject(storageKey, jpegBuffer, 'image/jpeg');
 
       const isSqlite = getEnv().DATABASE_URL.startsWith('file:');
       const product = await this.productRepo.create({
         store_id: body.storeId,
-        external_product_id: body.externalProductId,
+        sku: body.sku,
         product_name: body.productName,
         description: body.description ?? null,
         price: body.price,
@@ -256,12 +330,16 @@ export class AdminController {
             resCheck?.message || 'Product image does not meet minimum resolution requirements.',
           );
         }
-        newImageKey = `garments/${existing.store_id}/${existing.external_product_id}-${Date.now()}.jpg`;
+        newImageKey = `garments/${existing.store_id}/${existing.sku}-${Date.now()}.jpg`;
         const jpegBuffer = await sharp(validBuffer).jpeg({ quality: 90 }).toBuffer();
         await getStorageService().uploadPrivateObject(newImageKey, jpegBuffer, 'image/jpeg');
       }
 
       const isSqlite = getEnv().DATABASE_URL.startsWith('file:');
+      const localOverrideUpdate =
+        existing.source !== 'manual' && body.tryOnEnabled !== undefined
+          ? { try_on_local_override: !body.tryOnEnabled }
+          : {};
       const updated = await this.productRepo.update(existing.id, {
         ...(body.productName !== undefined ? { product_name: body.productName } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
@@ -272,6 +350,7 @@ export class AdminController {
           : {}),
         ...(body.isActive !== undefined ? { is_active: body.isActive } : {}),
         ...(body.tryOnEnabled !== undefined ? { try_on_enabled: body.tryOnEnabled } : {}),
+        ...localOverrideUpdate,
         ...(body.audience !== undefined ? { audience: body.audience } : {}),
         ...(body.productType !== undefined ? { product_type: body.productType } : {}),
         ...(body.sizeChartId !== undefined
@@ -330,7 +409,7 @@ export class AdminController {
         return str;
       };
       const header = [
-        'external_product_id',
+        'sku',
         'product_name',
         'description',
         'price',
@@ -346,7 +425,7 @@ export class AdminController {
       const lines = products.map((p) => {
         const sizesStr = Array.isArray(p.sizes) ? p.sizes.join('|') : String(p.sizes);
         return [
-          esc(p.external_product_id),
+          esc(p.sku),
           esc(p.product_name),
           esc(p.description ?? ''),
           esc(Number(p.price)),
@@ -404,8 +483,10 @@ export class AdminController {
       };
 
       const headers = parseCsvLine(rawLines[0] ?? '').map((h) => h.toLowerCase());
-      const requiredCols = ['external_product_id', 'product_name', 'price', 'category', 'audience'];
-      for (const col of requiredCols) {
+      if (!headers.includes('sku') && !headers.includes('external_product_id')) {
+        throw badRequest('CSV_MISSING_COLUMN', 'CSV is missing required column "sku".');
+      }
+      for (const col of ['product_name', 'price', 'category', 'audience']) {
         if (!headers.includes(col)) {
           throw badRequest('CSV_MISSING_COLUMN', `CSV is missing required column "${col}".`);
         }
@@ -423,15 +504,15 @@ export class AdminController {
         });
 
         const lineNum = rowIdx + 1;
-        const extId = row.external_product_id;
+        const sku = row.sku || row.external_product_id;
         const name = row.product_name;
         const price = Number(row.price);
         const category = row.category;
 
-        if (!extId || !name || !category || Number.isNaN(price) || price <= 0) {
+        if (!sku || !name || !category || Number.isNaN(price) || price <= 0) {
           throw badRequest(
             'CSV_INVALID_ROW',
-            `Row ${lineNum}: external_product_id, product_name, category, and positive price are required.`,
+            `Row ${lineNum}: sku, product_name, category, and positive price are required.`,
           );
         }
 
@@ -462,9 +543,9 @@ export class AdminController {
 
         await prisma.product.upsert({
           where: {
-            store_id_external_product_id: {
+            store_id_sku: {
               store_id: body.storeId,
-              external_product_id: extId,
+              sku,
             },
           },
           update: {
@@ -481,7 +562,7 @@ export class AdminController {
           },
           create: {
             store_id: body.storeId,
-            external_product_id: extId,
+            sku,
             product_name: name,
             description: row.description || null,
             price,

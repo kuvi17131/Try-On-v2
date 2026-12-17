@@ -5,9 +5,11 @@ import type {
   AdminProductDTO,
   AdminStoreDTO,
   SizeChartDTO,
+  SyncRunDTO,
   UsageSummaryResponse,
 } from '@tryon/shared-types';
 import { AdminCatalogueTab } from '../components/AdminCatalogueTab';
+import { AdminIntegrationTab } from '../components/AdminIntegrationTab';
 import { AdminSizeChartsTab } from '../components/AdminSizeChartsTab';
 import {
   adminGetApiStatus,
@@ -15,6 +17,7 @@ import {
   adminListProducts,
   adminListSizeCharts,
   adminListStores,
+  adminListSyncRuns,
   adminLogin,
   adminLogout,
   adminMe,
@@ -23,7 +26,7 @@ import {
   ApiClientError,
 } from '../services/api';
 
-type AdminTab = 'stores' | 'catalogue' | 'size-charts' | 'usage' | 'status';
+type AdminTab = 'stores' | 'catalogue' | 'size-charts' | 'integration' | 'usage' | 'status';
 
 export function AdminPage() {
   const [authChecked, setAuthChecked] = useState(false);
@@ -35,6 +38,7 @@ export function AdminPage() {
   const [tab, setTab] = useState<AdminTab>('stores');
   const [stores, setStores] = useState<AdminStoreDTO[]>([]);
   const [sizeCharts, setSizeCharts] = useState<SizeChartDTO[]>([]);
+  const [syncRuns, setSyncRuns] = useState<SyncRunDTO[]>([]);
   const [rotatedKeyBanner, setRotatedKeyBanner] = useState<string | null>(null);
   const [products, setProducts] = useState<AdminProductDTO[]>([]);
   const [summary, setSummary] = useState<UsageSummaryResponse | null>(null);
@@ -51,12 +55,13 @@ export function AdminPage() {
   const [liveCheckResult, setLiveCheckResult] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
-    const [s, p, h, st, sc] = await Promise.all([
+    const [s, p, h, st, sc, sr] = await Promise.all([
       adminListStores(),
       adminListProducts(),
       adminGetHistory(),
       adminGetApiStatus(),
       adminListSizeCharts(),
+      adminListSyncRuns(),
     ]);
     setStores(s);
     setProducts(p);
@@ -64,6 +69,7 @@ export function AdminPage() {
     setJobs(h.jobs);
     setApiStatus(st);
     setSizeCharts(sc);
+    setSyncRuns(sr);
   }, []);
 
   useEffect(() => {
@@ -190,7 +196,7 @@ export function AdminPage() {
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        {(['stores', 'catalogue', 'size-charts', 'usage', 'status'] as AdminTab[]).map((t) => (
+        {(['stores', 'catalogue', 'size-charts', 'integration', 'usage', 'status'] as AdminTab[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -242,6 +248,15 @@ export function AdminPage() {
           storeId={stores[0]?.id ?? ''}
           products={products}
           sizeCharts={sizeCharts}
+          onRefresh={loadAdminData}
+        />
+      )}
+
+      {tab === 'integration' && (
+        <AdminIntegrationTab
+          stores={stores}
+          products={products}
+          syncRuns={syncRuns}
           onRefresh={loadAdminData}
         />
       )}

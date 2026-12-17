@@ -11,7 +11,7 @@ export const adminLoginSchema = z
 export const adminCreateProductSchema = z
   .object({
     storeId: z.string().uuid(),
-    externalProductId: z.string().trim().min(1).max(64),
+    sku: z.string().trim().min(1).max(64),
     productName: z.string().trim().min(1).max(120),
     description: z.string().trim().max(1000).optional(),
     price: z.coerce.number().positive(),
@@ -165,5 +165,11 @@ export const adminCsvImportSchema = z
   .object({
     storeId: z.string().uuid('Valid storeId is required'),
     csv: z.string().min(1, 'CSV content is required'),
+  })
+  .strict();
+
+export const adminUpdateAllowedOriginsSchema = z
+  .object({
+    origins: z.array(z.string().trim().min(1)).max(20),
   })
   .strict();

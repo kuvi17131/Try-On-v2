@@ -1,7 +1,7 @@
 import type { Store } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import { getEnv } from '../config/env.js';
-import { StoreRepository } from '../repositories/store.repository.js';
+import { StoreRepository, parseAllowedOrigins } from '../repositories/store.repository.js';
 import { constantTimeEqual, sha256Hex } from '../utils/crypto.js';
 import { forbidden, unauthorized } from '../utils/errors.js';
 
@@ -10,13 +10,27 @@ declare global {
   namespace Express {
     interface Request {
       store?: Store;
+      integrationStore?: Store;
     }
   }
 }
 
 const defaultStoreRepo = new StoreRepository();
 
-function isOriginAllowed(originHeader: string | undefined, websiteDomain: string, nodeEnv: string): boolean {
+function matchesOriginEntry(parsedOrigin: URL, entry: string): boolean {
+  const normalized = entry.trim().toLowerCase();
+  if (!normalized) return false;
+  if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+    return parsedOrigin.origin.toLowerCase() === new URL(normalized).origin.toLowerCase();
+  }
+  return parsedOrigin.hostname.toLowerCase() === normalized;
+}
+
+export function isOriginAllowed(
+  originHeader: string | undefined,
+  allowedList: string[],
+  nodeEnv: string,
+): boolean {
   if (!originHeader) {
     return true;
   }
@@ -28,11 +42,7 @@ function isOriginAllowed(originHeader: string | undefined, websiteDomain: string
     ) {
       return true;
     }
-    const normalizedStoreDomain = websiteDomain.trim().toLowerCase();
-    if (normalizedStoreDomain.startsWith('http://') || normalizedStoreDomain.startsWith('https://')) {
-      return parsedOrigin.origin.toLowerCase() === new URL(normalizedStoreDomain).origin.toLowerCase();
-    }
-    return parsedOrigin.hostname.toLowerCase() === normalizedStoreDomain;
+    return allowedList.some((entry) => matchesOriginEntry(parsedOrigin, entry));
   } catch {
     return false;
   }
@@ -54,7 +64,8 @@ export function createStoreAuthMiddleware(storeRepo: StoreRepository = defaultSt
 
       const env = getEnv();
       const origin = req.header('origin');
-      if (!isOriginAllowed(origin, store.website_domain, env.NODE_ENV)) {
+      const allowed = parseAllowedOrigins(store);
+      if (!isOriginAllowed(origin, allowed, env.NODE_ENV)) {
         throw forbidden('ORIGIN_NOT_ALLOWED', 'Request origin is not authorized for this store.');
       }
 

@@ -43,50 +43,81 @@ model SizeChartRow {
 }
 
 model Store {
-  id             String        @id @default(uuid())
-  store_name     String
-  website_domain String
-  api_key_hash   String        @unique
-  created_at     DateTime      @default(now())
+  id                      String        @id @default(uuid())
+  store_name              String
+  website_domain          String
+  allowed_origins         String        @default("[]")
+  api_key_hash            String        @unique
+  integration_secret_hash String?       @unique
+  created_at              DateTime      @default(now())
 
-  products       Product[]
-  users          User[]
-  uploads        Upload[]
-  tryon_jobs     TryOnJob[]
-  usage_records  UsageRecord[]
-  size_charts    SizeChart[]
+  products                Product[]
+  users                   User[]
+  uploads                 Upload[]
+  tryon_jobs              TryOnJob[]
+  usage_records           UsageRecord[]
+  size_charts             SizeChart[]
+  sync_runs               SyncRun[]
 
   @@index([website_domain])
 }
 
 model Product {
-  id                  String        @id @default(uuid())
-  store_id            String
-  external_product_id String
-  product_name        String
-  description         String?
-  price               Decimal
-  official_image_url  String?
-  official_image_key  String?
-  category            String
-  sizes               String        @default("S,M,L,XL")
-  is_active           Boolean       @default(true)
-  try_on_enabled      Boolean       @default(true)
-  audience            String?
-  product_type        String        @default("GARMENT")
-  size_chart_id       String?
-  created_at          DateTime      @default(now())
-  updated_at          DateTime      @updatedAt
+  id                    String        @id @default(uuid())
+  store_id              String
+  sku                   String
+  product_name          String
+  description           String?
+  price                 Decimal
+  currency              String        @default("USD")
+  official_image_url    String?
+  official_image_key    String?
+  image_source_url      String?
+  image_etag            String?
+  image_sha256          String?
+  product_page_url      String?
+  gallery_urls          String        @default("[]")
+  category              String
+  sizes                 String        @default("S,M,L,XL")
+  is_active             Boolean       @default(true)
+  try_on_enabled        Boolean       @default(true)
+  try_on_local_override Boolean       @default(false)
+  source                String        @default("manual")
+  synced_at             DateTime?
+  audience              String?
+  product_type          String        @default("GARMENT")
+  size_chart_id         String?
+  created_at            DateTime      @default(now())
+  updated_at            DateTime      @updatedAt
 
-  store               Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
-  size_chart          SizeChart?    @relation(fields: [size_chart_id], references: [id], onDelete: SetNull)
-  tryon_jobs          TryOnJob[]
-  usage_records       UsageRecord[]
+  store                 Store         @relation(fields: [store_id], references: [id], onDelete: Cascade)
+  size_chart            SizeChart?    @relation(fields: [size_chart_id], references: [id], onDelete: SetNull)
+  tryon_jobs            TryOnJob[]
+  usage_records         UsageRecord[]
 
-  @@unique([store_id, external_product_id])
+  @@unique([store_id, sku])
   @@index([store_id, is_active, category])
   @@index([store_id, audience])
   @@index([size_chart_id])
+}
+
+model SyncRun {
+  id            String    @id @default(uuid())
+  store_id      String
+  source        String
+  status        String    @default("RUNNING")
+  started_at    DateTime  @default(now())
+  finished_at   DateTime?
+  total_count   Int       @default(0)
+  created_count Int       @default(0)
+  updated_count Int       @default(0)
+  skipped_count Int       @default(0)
+  error_count   Int       @default(0)
+  errors        String?
+
+  store         Store     @relation(fields: [store_id], references: [id], onDelete: Cascade)
+
+  @@index([store_id, started_at])
 }
 
 model User {

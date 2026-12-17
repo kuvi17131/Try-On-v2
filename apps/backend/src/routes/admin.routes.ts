@@ -24,6 +24,10 @@ export function createAdminRouter(): Router {
   router.get('/me', controller.me);
   router.get('/stores', controller.listStores);
   router.post('/stores/:storeId/rotate-key', controller.rotateStoreKey);
+  router.post('/stores/:storeId/rotate-integration-secret', controller.rotateIntegrationSecret);
+  router.put('/stores/:storeId/allowed-origins', controller.updateAllowedOrigins);
+  router.get('/integration/sync-runs', controller.listSyncRuns);
+  router.post('/integration/sync-now', controller.triggerMagentoSync);
   router.get('/products', controller.listProducts);
   router.post('/products', garmentUpload.single('image'), controller.createProduct);
   router.post('/products/check-image', garmentUpload.single('image'), controller.checkGarmentImage);

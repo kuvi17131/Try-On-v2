@@ -13,6 +13,7 @@ import type {
   SizeChartRowDTO,
   SizeRecommendationRequest,
   SizeRecommendationResponse,
+  SyncRunDTO,
   TryOnGenerateRequest,
   TryOnGenerateResponse,
   TryOnJobResponse,
@@ -218,6 +219,39 @@ export async function adminRotateStoreKey(
   storeId: string,
 ): Promise<{ storeId: string; storeKey: string; note: string }> {
   return apiRequest('/api/v1/admin/stores/' + storeId + '/rotate-key', { method: 'POST' });
+}
+
+export async function adminRotateIntegrationSecret(
+  storeId: string,
+): Promise<{ storeId: string; integrationSecret: string; note: string }> {
+  return apiRequest('/api/v1/admin/stores/' + storeId + '/rotate-integration-secret', {
+    method: 'POST',
+  });
+}
+
+export async function adminUpdateAllowedOrigins(
+  storeId: string,
+  origins: string[],
+): Promise<{ storeId: string; allowedOrigins: string[] }> {
+  return apiRequest('/api/v1/admin/stores/' + storeId + '/allowed-origins', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ origins }),
+  });
+}
+
+export async function adminListSyncRuns(): Promise<SyncRunDTO[]> {
+  const res = await apiRequest<{ syncRuns: SyncRunDTO[] }>('/api/v1/admin/integration/sync-runs');
+  return res.syncRuns;
+}
+
+export async function adminTriggerMagentoSync(storeId?: string): Promise<SyncRunDTO> {
+  const res = await apiRequest<{ syncRun: SyncRunDTO }>('/api/v1/admin/integration/sync-now', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(storeId ? { storeId } : {}),
+  });
+  return res.syncRun;
 }
 
 export async function adminListProducts(): Promise<AdminProductDTO[]> {

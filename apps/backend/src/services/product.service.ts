@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { Product } from '@prisma/client';
 import {
+  PRODUCT_AUDIENCE_LABELS,
   getCompatibleSections,
   type ProductAudience,
   type ProductDTO,
@@ -9,6 +10,7 @@ import {
   type ProductType,
   type SizeRecommendationRequest,
   type SizeRecommendationResponse,
+  type WidgetConfigResponse,
 } from '@tryon/shared-types';
 import { ProductRepository } from '../repositories/product.repository.js';
 import { SizeChartRepository, toSizeChartDTO } from '../repositories/sizeChart.repository.js';
@@ -85,14 +87,18 @@ export class ProductService {
     return {
       id: product.id,
       storeId: product.store_id,
-      externalProductId: product.external_product_id,
+      sku: product.sku,
       productName: product.product_name,
       description: product.description,
       price: Number(product.price),
+      currency: product.currency ?? 'USD',
       category: product.category,
       imageUrl,
       isActive: product.is_active,
       tryOnEnabled: product.try_on_enabled,
+      tryOnLocalOverride: product.try_on_local_override ?? false,
+      source: product.source ?? 'manual',
+      productPageUrl: product.product_page_url ?? null,
       sizes: Array.isArray(product.sizes)
         ? product.sizes
         : String(product.sizes)
@@ -104,6 +110,7 @@ export class ProductService {
       audience,
       productType,
       tryOnAvailableFor: getCompatibleSections(audience),
+      syncedAt: product.synced_at ? product.synced_at.toISOString() : null,
       createdAt: product.created_at.toISOString(),
       updatedAt: product.updated_at.toISOString(),
     };
@@ -125,6 +132,56 @@ export class ProductService {
       throw notFound('PRODUCT_NOT_FOUND', 'Product not found.');
     }
     return this.toProductDTO(product);
+  }
+
+  async getActiveProductBySku(storeId: string, sku: string): Promise<ProductDTO> {
+    const product = await this.productRepo.findBySkuAndStore(storeId, sku);
+    if (!product || !product.is_active) {
+      throw notFound('PRODUCT_NOT_FOUND', 'Product not found.');
+    }
+    return this.toProductDTO(product);
+  }
+
+  /**
+   * Resolves widget eligibility for a product by SKU (or UUID fallback).
+   * Returns eligible: false with a clear reason if inactive, disabled, or missing audience.
+   */
+  async getWidgetConfig(storeId: string, skuOrId: string): Promise<WidgetConfigResponse> {
+    let product = await this.productRepo.findBySkuAndStore(storeId, skuOrId);
+    if (!product && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(skuOrId)) {
+      product = await this.productRepo.findByIdAndStore(skuOrId, storeId);
+    }
+
+    if (!product) {
+      return { eligible: false, reason: 'PRODUCT_NOT_FOUND', sku: skuOrId, allowedSections: [] };
+    }
+    if (!product.is_active) {
+      return { eligible: false, reason: 'PRODUCT_INACTIVE', sku: product.sku, allowedSections: [] };
+    }
+    if (!product.try_on_enabled) {
+      return { eligible: false, reason: 'TRYON_DISABLED', sku: product.sku, allowedSections: [] };
+    }
+    const audience = (product.audience as ProductAudience | null) ?? null;
+    if (!audience) {
+      return {
+        eligible: false,
+        reason: 'PRODUCT_AUDIENCE_NOT_SET',
+        sku: product.sku,
+        allowedSections: [],
+      };
+    }
+    if (!product.official_image_key && !product.official_image_url) {
+      return { eligible: false, reason: 'GARMENT_MISSING', sku: product.sku, allowedSections: [] };
+    }
+
+    return {
+      eligible: true,
+      productId: product.id,
+      sku: product.sku,
+      productName: product.product_name,
+      allowedSections: getCompatibleSections(audience),
+      label: PRODUCT_AUDIENCE_LABELS[audience],
+    };
   }
 
   async recommendSize(

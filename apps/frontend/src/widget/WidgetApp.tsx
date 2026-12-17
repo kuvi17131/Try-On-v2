@@ -1,65 +1,135 @@
 import { useEffect, useState } from 'react';
-import type { ProductDTO } from '@tryon/shared-types';
+import type { ProductDTO, WidgetConfigResponse } from '@tryon/shared-types';
 import { TryOnButton } from '../components/TryOnButton';
 import { TryOnModal } from '../components/TryOnModal';
-import { fetchProductById } from '../services/api';
+import { apiRequest, fetchProductById } from '../services/api';
 
 export interface WidgetAppProps {
-  productId: string;
+  sku: string;
   apiBase: string;
   storeKey?: string;
-  onAddToCart?: (productId: string, size: string) => void;
+  theme?: 'light' | 'dark' | 'auto';
+  accent?: string;
+  buttonLabel?: string;
+  sizeSelector?: string;
+  addToCartSelector?: string;
+  onAddToCart?: (sku: string, size: string) => void;
 }
 
-export function WidgetApp({ productId, apiBase, storeKey, onAddToCart }: WidgetAppProps) {
+const configCache = new Map<string, { data: WidgetConfigResponse; expiresAt: number }>();
+
+async function fetchWidgetConfig(
+  sku: string,
+  opts: { apiBase: string; storeKey?: string },
+): Promise<WidgetConfigResponse> {
+  const key = `${opts.apiBase}|${opts.storeKey ?? ''}|${sku}`;
+  const cached = configCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+  const data = await apiRequest<WidgetConfigResponse>(
+    `/api/v1/widget/config?sku=${encodeURIComponent(sku)}`,
+    opts,
+  );
+  configCache.set(key, { data, expiresAt: Date.now() + 30_000 });
+  return data;
+}
+
+export function WidgetApp({
+  sku,
+  apiBase,
+  storeKey,
+  accent,
+  buttonLabel,
+  sizeSelector,
+  addToCartSelector,
+  onAddToCart,
+}: WidgetAppProps) {
+  const [config, setConfig] = useState<WidgetConfigResponse | null>(null);
   const [product, setProduct] = useState<ProductDTO | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    if (!productId) return;
-    setError(null);
-    fetchProductById(productId, { apiBase, storeKey })
-      .then(setProduct)
-      .catch((err: unknown) => {
-        setProduct(null);
-        setError(err instanceof Error ? err.message : 'Unable to load try-on product.');
+    if (!sku) return;
+    let cancelled = false;
+    setConfig(null);
+    setProduct(null);
+
+    fetchWidgetConfig(sku, { apiBase, storeKey })
+      .then((cfg) => {
+        if (cancelled) return;
+        setConfig(cfg);
+        if (cfg.eligible) {
+          return fetchProductById(cfg.productId || sku, { apiBase, storeKey }).then((p) => {
+            if (!cancelled) setProduct(p);
+          });
+        }
+        return undefined;
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setConfig({ eligible: false, sku, allowedSections: [] });
+        }
       });
-  }, [productId, apiBase, storeKey]);
 
-  if (error) {
-    return (
-      <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-600">
-        Try-On unavailable: {error}
-      </div>
-    );
+    return () => {
+      cancelled = true;
+    };
+  }, [sku, apiBase, storeKey]);
+
+  // If ineligible or still loading, render nothing (never a broken button)
+  if (!config || !config.eligible || !product) {
+    return null;
   }
 
-  if (!product) {
-    return (
-      <div className="h-11 w-full animate-pulse rounded-xl bg-stone-200" aria-label="Loading try-on" />
-    );
-  }
+  const readSelectedSize = (): string => {
+    if (sizeSelector) {
+      const el = document.querySelector(sizeSelector) as
+        | HTMLSelectElement
+        | HTMLInputElement
+        | null;
+      if (el && 'value' in el && el.value) {
+        return el.value;
+      }
+    }
+    return product.sizes[0] ?? 'M';
+  };
 
-  const defaultSize = product.sizes[0] ?? 'M';
+  const handleOpen = () => {
+    setIsOpen(true);
+    window.dispatchEvent(new CustomEvent('tryon:opened', { detail: { sku: product.sku } }));
+  };
+
+  const hasAddToCartHandler = Boolean(onAddToCart || addToCartSelector);
+  const handleAddToCart = (_productId: string, size: string) => {
+    if (onAddToCart) {
+      onAddToCart(product.sku, size);
+      return;
+    }
+    if (addToCartSelector) {
+      const target = document.querySelector(addToCartSelector);
+      if (target instanceof HTMLElement) {
+        target.click();
+      }
+    }
+  };
 
   return (
     <div>
       <TryOnButton
-        enabled={product.tryOnEnabled && Boolean(product.audience)}
-        unavailableReason={!product.audience ? 'Try-on unavailable: audience not set' : undefined}
-        onClick={() => setIsOpen(true)}
+        enabled={true}
+        label={buttonLabel}
+        accentColor={accent}
+        onClick={handleOpen}
       />
       <TryOnModal
         isOpen={isOpen}
         product={product}
-        selectedSize={defaultSize}
+        selectedSize={readSelectedSize()}
         apiBase={apiBase}
         storeKey={storeKey}
         onClose={() => setIsOpen(false)}
-        onAddToCart={(pid, size) => {
-          onAddToCart?.(pid, size);
-        }}
+        onAddToCart={hasAddToCartHandler ? handleAddToCart : undefined}
       />
     </div>
   );

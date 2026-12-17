@@ -32,6 +32,17 @@ export class ProductRepository {
     });
   }
 
+  async findBySkuAndStore(storeId: string, sku: string): Promise<Product | null> {
+    return getPrisma().product.findUnique({
+      where: {
+        store_id_sku: {
+          store_id: storeId,
+          sku,
+        },
+      },
+    });
+  }
+
   async listCategoriesByStore(storeId: string): Promise<string[]> {
     const rows = await getPrisma().product.findMany({
       where: {

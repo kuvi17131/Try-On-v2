@@ -3,85 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Host E-Commerce Page — Embedded Try-On Widget</title>
-    <style>
-      body {
-        font-family: system-ui, -apple-system, sans-serif;
-        margin: 0;
-        background: #f5f5f4;
-        color: #1c1917;
-      }
-      .page {
-        max-width: 720px;
-        margin: 24px auto;
-        padding: 20px;
-        background: #ffffff;
-        border-radius: 16px;
-        border: 1px solid #e7e5e4;
-      }
-      .product-title {
-        font-size: 22px;
-        font-weight: 600;
-        margin: 0 0 8px;
-      }
-      .price {
-        font-size: 18px;
-        font-weight: 600;
-        margin: 0 0 16px;
-      }
-      .actions {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        margin-top: 16px;
-      }
-      .cart-btn {
-        background: #1c1917;
-        color: #ffffff;
-        border: none;
-        border-radius: 12px;
-        padding: 12px 16px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      #cart-log {
-        margin-top: 12px;
-        font-size: 13px;
-        color: #44403c;
-      }
-    </style>
+    <title>Host Page — AI Virtual Try-On Widget</title>
   </head>
   <body>
-    <main class="page">
-      <h1 class="product-title">Classic Cotton Oxford Shirt</h1>
-      <p class="price">$78.00</p>
-      <p>Static host e-commerce page (no React) embedding the AI Virtual Try-On widget in Shadow DOM.</p>
+    <main style="max-width: 480px; margin: 40px auto; font-family: system-ui, sans-serif; padding: 16px;">
+      <h1>Classic Cotton Oxford Shirt</h1>
+      <p>SKU: SKU-OXFORD-001 — $78.00</p>
+      <label for="size-select">Size:</label>
+      <select id="size-select">
+        <option value="S">S</option>
+        <option value="M" selected>M</option>
+        <option value="L">L</option>
+      </select>
+      <button id="shop-add-to-cart" type="button" style="margin-left: 8px; padding: 6px 12px;">
+        Add to Bag
+      </button>
 
-      <div class="actions">
-        <button class="cart-btn" id="host-add-to-cart" type="button">Add to Cart (Host)</button>
-        <div id="tryon-widget-container"></div>
-      </div>
-
-      <p id="cart-log" aria-live="polite"></p>
+      <div id="tryon-widget-container" style="margin-top: 20px;"></div>
     </main>
 
-    <!-- In production, point src to https://YOUR-DOMAIN/widget.js -->
-    <script src="../apps/frontend/dist/widget.js"></script>
-    <script>
-      if (window.TryOnWidget) {
-        window.TryOnWidget.init({
-          productId: window.__TRYON_TEST_PRODUCT_ID__ || '11111111-1111-4111-8111-111111111111',
-          storeId: window.__TRYON_TEST_STORE_ID__ || 'demo-store',
-          storeKey: window.__TRYON_TEST_STORE_KEY__ || 'demo-store-key',
-          apiBase: window.__TRYON_TEST_API_BASE__ || 'http://localhost:5000',
-          container: '#tryon-widget-container',
-          onAddToCart: function (productId, size) {
-            document.getElementById('cart-log').textContent =
-              'Added product ' + productId + ' (size ' + size + ') from Try-On widget.';
-          },
-        });
-      }
-    </script>
+    <!-- Zero inline scripts: CSP-compatible data-attribute auto-init -->
+    <script
+      src="/apps/frontend/dist/widget.js"
+      data-store-key="store_demo_key"
+      data-api-base="http://localhost:5000"
+      data-sku="SKU-OXFORD-001"
+      data-mount="#tryon-widget-container"
+      data-size-selector="#size-select"
+      data-add-to-cart-selector="#shop-add-to-cart"
+    ></script>
   </body>
 </html>

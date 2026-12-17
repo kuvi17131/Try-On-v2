@@ -1,0 +1,5 @@
+export const DEFAULT_UPLOAD_TTL_HOURS = 24;
+export const MAX_BATCH_SYNC_ITEMS = 100;
+export const MAX_REMOTE_GARMENT_BYTES = 10 * 1024 * 1024;
+export const REMOTE_FETCH_TIMEOUT_MS = 15_000;
+export const WIDGET_VERSION = '1.0.0';

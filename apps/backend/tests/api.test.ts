@@ -94,14 +94,18 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         id: STORE_A_ID,
         store_name: 'Store A',
         website_domain: 'http://localhost:5173',
+        allowed_origins: '["http://localhost:5173"]',
         api_key_hash: sha256Hex(STORE_A_KEY),
+        integration_secret_hash: null,
         created_at: new Date(),
       },
       {
         id: STORE_B_ID,
         store_name: 'Store B',
         website_domain: 'http://localhost:5173',
+        allowed_origins: '["http://localhost:5173"]',
         api_key_hash: sha256Hex(STORE_B_KEY),
+        integration_secret_hash: null,
         created_at: new Date(),
       },
     ];
@@ -110,16 +114,25 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       {
         id: PROD_ACTIVE_ID,
         store_id: STORE_A_ID,
-        external_product_id: 'SKU-1',
+        sku: 'SKU-1',
         product_name: 'Oxford Shirt',
         description: 'Classic shirt',
         price: new Prisma.Decimal('78.00'),
+        currency: 'USD',
         official_image_url: null,
         official_image_key: 'garments/oxford.jpg',
+        image_source_url: null,
+        image_etag: null,
+        image_sha256: null,
+        product_page_url: null,
+        gallery_urls: '[]',
         category: 'Tops',
         sizes: ['S', 'M', 'L'],
         is_active: true,
         try_on_enabled: true,
+        try_on_local_override: false,
+        source: 'manual',
+        synced_at: null,
         audience: 'MEN',
         product_type: 'GARMENT',
         size_chart_id: CHART_A_ID,
@@ -129,16 +142,25 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       {
         id: PROD_INACTIVE_ID,
         store_id: STORE_A_ID,
-        external_product_id: 'SKU-2',
+        sku: 'SKU-2',
         product_name: 'Inactive Jacket',
         description: null,
         price: new Prisma.Decimal('120.00'),
+        currency: 'USD',
         official_image_url: null,
         official_image_key: 'garments/oxford.jpg',
+        image_source_url: null,
+        image_etag: null,
+        image_sha256: null,
+        product_page_url: null,
+        gallery_urls: '[]',
         category: 'Outerwear',
         sizes: ['M'],
         is_active: false,
         try_on_enabled: true,
+        try_on_local_override: false,
+        source: 'manual',
+        synced_at: null,
         audience: 'MEN',
         product_type: 'GARMENT',
         size_chart_id: null,
@@ -148,16 +170,25 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       {
         id: PROD_DISABLED_TRYON_ID,
         store_id: STORE_A_ID,
-        external_product_id: 'SKU-3',
+        sku: 'SKU-3',
         product_name: 'Cashmere Scarf',
         description: null,
         price: new Prisma.Decimal('95.00'),
+        currency: 'USD',
         official_image_url: null,
         official_image_key: 'garments/oxford.jpg',
+        image_source_url: null,
+        image_etag: null,
+        image_sha256: null,
+        product_page_url: null,
+        gallery_urls: '[]',
         category: 'Accessories',
         sizes: ['ONE SIZE'],
         is_active: true,
         try_on_enabled: false,
+        try_on_local_override: false,
+        source: 'manual',
+        synced_at: null,
         audience: 'UNISEX_ADULT',
         product_type: 'ACCESSORY',
         size_chart_id: null,
@@ -167,16 +198,25 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       {
         id: PROD_OTHER_STORE_ID,
         store_id: STORE_B_ID,
-        external_product_id: 'SKU-B1',
+        sku: 'SKU-B1',
         product_name: 'Store B Dress',
         description: null,
         price: new Prisma.Decimal('150.00'),
+        currency: 'USD',
         official_image_url: null,
         official_image_key: 'garments/oxford.jpg',
+        image_source_url: null,
+        image_etag: null,
+        image_sha256: null,
+        product_page_url: null,
+        gallery_urls: '[]',
         category: 'Dresses',
         sizes: ['S', 'M'],
         is_active: true,
         try_on_enabled: true,
+        try_on_local_override: false,
+        source: 'manual',
+        synced_at: null,
         audience: 'WOMEN',
         product_type: 'GARMENT',
         size_chart_id: null,
@@ -256,6 +296,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         products.find((p) => p.id === id && p.store_id === storeId && p.is_active) ?? null,
       findByIdAndStore: async (id: string, storeId: string) =>
         products.find((p) => p.id === id && p.store_id === storeId) ?? null,
+      findBySkuAndStore: async (storeId: string, sku: string) =>
+        products.find((p) => p.store_id === storeId && p.sku === sku) ?? null,
     } as unknown as ProductRepository;
 
     const uploadRepo = {
@@ -491,10 +533,16 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .set('x-store-key', STORE_A_KEY);
     expect(otherStore.status).toBe(404);
 
-    const invalidUuid = await request(app)
+    const bySku = await request(app)
+      .get('/api/v1/products/SKU-1')
+      .set('x-store-key', STORE_A_KEY);
+    expect(bySku.status).toBe(200);
+    expect(bySku.body.product.sku).toBe('SKU-1');
+
+    const unknownSku = await request(app)
       .get('/api/v1/products/not-a-uuid')
       .set('x-store-key', STORE_A_KEY);
-    expect(invalidUuid.status).toBe(400);
+    expect(unknownSku.status).toBe(404);
   });
 
   it('validates upload consent, image content, size limit, and rejects garment upload field', async () => {
@@ -810,16 +858,25 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
     ): Product => ({
       id,
       store_id: STORE_A_ID,
-      external_product_id: `SKU-${id.slice(0, 6)}`,
+      sku: `SKU-${id.slice(0, 6)}`,
       product_name: name,
       description: null,
       price: new Prisma.Decimal('59.00'),
+      currency: 'USD',
       official_image_url: null,
       official_image_key: 'garments/oxford.jpg',
+      image_source_url: null,
+      image_etag: null,
+      image_sha256: null,
+      product_page_url: null,
+      gallery_urls: '[]',
       category: 'Test',
       sizes: ['M'],
       is_active: true,
       try_on_enabled: true,
+      try_on_local_override: false,
+      source: 'manual',
+      synced_at: null,
       audience,
       product_type: productType,
       size_chart_id: null,

@@ -29,7 +29,7 @@ interface TryOnModalProps {
   apiBase?: string;
   storeKey?: string;
   onClose: () => void;
-  onAddToCart: (productId: string, size: string) => void;
+  onAddToCart?: (productId: string, size: string) => void;
 }
 
 export function TryOnModal({
@@ -116,12 +116,22 @@ export function TryOnModal({
           setJob(res);
           setState('result');
           generateLockRef.current = false;
+          window.dispatchEvent(
+            new CustomEvent('tryon:generated', {
+              detail: { sku: product.sku, size: localSize },
+            }),
+          );
           return;
         }
         if (res.status === 'FAILED') {
           setErrorMessage(res.errorMessage || 'Virtual try-on failed. Please try again.');
           setState('error');
           generateLockRef.current = false;
+          window.dispatchEvent(
+            new CustomEvent('tryon:error', {
+              detail: { code: res.errorCode || 'TRYON_FAILED' },
+            }),
+          );
           return;
         }
         pollJob(jobId, attempt + 1);
@@ -187,6 +197,11 @@ export function TryOnModal({
       setErrorCode(code);
       setState('error');
       generateLockRef.current = false;
+      window.dispatchEvent(
+        new CustomEvent('tryon:error', {
+          detail: { code: code || 'TRYON_FAILED' },
+        }),
+      );
     }
   };
 
@@ -269,10 +284,14 @@ export function TryOnModal({
               isDeleting={isDeleting}
               onTryAgain={resetToUpload}
               onBackToProduct={onClose}
-              onAddToCart={(pid, size) => {
-                onAddToCart(pid, size);
-                onClose();
-              }}
+              onAddToCart={
+                onAddToCart
+                  ? (pid, size) => {
+                      onAddToCart(pid, size);
+                      onClose();
+                    }
+                  : undefined
+              }
               onDeletePhotoAndResult={() => void handleDeletePhotoAndResult()}
             />
           ) : state === 'generating' || state === 'error' ? (

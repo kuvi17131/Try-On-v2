@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+  CSP Whitelist for AI Virtual Try-On Widget.
+  NOTE: Magento 2 restricts unsafe-inline scripts under strict CSP.
+  The widget uses an external <script src=".../widget/widget.js" data-*> tag with ZERO inline JS,
+  so unsafe-inline is NOT needed. Replace tryon-api.example.com with your actual backend host.
+-->
+<csp_whitelist xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Csp:etc/csp_whitelist.xsd">
+    <policies>
+        <policy id="script-src">
+            <values>
+                <value id="ai_tryon_widget" type="host">https://tryon-api.example.com</value>
+            </values>
+        </policy>
+        <policy id="connect-src">
+            <values>
+                <value id="ai_tryon_api" type="host">https://tryon-api.example.com</value>
+            </values>
+        </policy>
+        <policy id="img-src">
+            <values>
+                <value id="ai_tryon_images" type="host">https://tryon-api.example.com</value>
+                <value id="ai_tryon_blob" type="host">blob:</value>
+            </values>
+        </policy>
+    </policies>
+</csp_whitelist>

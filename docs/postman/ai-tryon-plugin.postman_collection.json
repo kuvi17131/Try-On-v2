@@ -1,0 +1,75 @@
+{
+  "info": {
+    "name": "AI Virtual Try-On Plugin API",
+    "description": "Collection for Storefront Widget, Catalogue Sync (Server-to-Server), and Health checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "storeKey", "value": "store_pub_replace_me" },
+    { "key": "integrationSecret", "value": "tryon_sec_replace_me" },
+    { "key": "sku", "value": "SKU-DEMO-001" }
+  ],
+  "item": [
+    {
+      "name": "Health (Liveness)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "Ready (Database & Storage)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/ready"
+      }
+    },
+    {
+      "name": "Widget Config (Eligibility by SKU)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-store-key", "value": "{{storeKey}}" }],
+        "url": "{{baseUrl}}/api/v1/widget/config?sku={{sku}}"
+      }
+    },
+    {
+      "name": "Integration: Upsert Product by SKU",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "x-integration-secret", "value": "{{integrationSecret}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Classic Cotton Oxford Shirt\",\n  \"price\": 78.00,\n  \"currency\": \"USD\",\n  \"category\": \"Tops\",\n  \"audience\": \"MEN\",\n  \"productType\": \"GARMENT\",\n  \"sizes\": [\"S\", \"M\", \"L\", \"XL\"],\n  \"active\": true,\n  \"tryOnEnabled\": true,\n  \"tryOnImage\": { \"url\": \"https://media.example.com/shirt.jpg\" }\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/integration/products/{{sku}}"
+      }
+    },
+    {
+      "name": "Integration: Batch Upsert Products",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-integration-secret", "value": "{{integrationSecret}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    {\n      \"sku\": \"SKU-DEMO-001\",\n      \"name\": \"Classic Cotton Oxford Shirt\",\n      \"price\": 78.00,\n      \"category\": \"Tops\",\n      \"audience\": \"MEN\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/integration/products/batch"
+      }
+    },
+    {
+      "name": "Integration: Soft Deactivate Product",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "x-integration-secret", "value": "{{integrationSecret}}" }],
+        "url": "{{baseUrl}}/api/v1/integration/products/{{sku}}"
+      }
+    }
+  ]
+}

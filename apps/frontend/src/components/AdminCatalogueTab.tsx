@@ -176,7 +176,7 @@ export function AdminCatalogueTab({
 
     const form = new FormData();
     form.append('storeId', storeId);
-    form.append('externalProductId', newSku);
+    form.append('sku', newSku);
     form.append('productName', newName);
     if (newDescription.trim()) form.append('description', newDescription.trim());
     form.append('category', newCategory);
@@ -590,15 +590,15 @@ export function AdminCatalogueTab({
       </form>
 
       {showCsvPanel && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold">CSV Import / Export</h3>
-              <p className="text-xs text-stone-500">
-                Required columns: external_product_id, product_name, price, category, audience.
-                Optional: description, sizes, product_type, is_active, try_on_enabled, official_image_url.
-              </p>
-            </div>
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">CSV Import / Export</h3>
+                  <p className="text-xs text-stone-500">
+                    Required columns: sku, product_name, price, category, audience.
+                    Optional: description, sizes, product_type, is_active, try_on_enabled, official_image_url.
+                  </p>
+                </div>
             <button
               type="button"
               onClick={() => void handleExportCsv()}
@@ -616,7 +616,7 @@ export function AdminCatalogueTab({
               rows={5}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder="external_product_id,product_name,price,category,audience,product_type&#10;SKU-DHOTI-1,Cotton Dhoti,45,Traditional,MEN,GARMENT"
+              placeholder="sku,product_name,price,category,audience,product_type&#10;SKU-DHOTI-1,Cotton Dhoti,45,Traditional,MEN,GARMENT"
               className="w-full rounded-xl border border-stone-300 p-3 font-mono text-xs"
             />
             <div className="flex items-center gap-3">
@@ -640,6 +640,11 @@ export function AdminCatalogueTab({
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">
               Edit Product: {editingProduct.productName}
+              {editingProduct.source !== 'manual' && (
+                <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-900">
+                  Managed by integration ({editingProduct.source})
+                </span>
+              )}
             </h2>
             <button
               type="button"
@@ -909,7 +914,14 @@ export function AdminCatalogueTab({
                         className="h-10 w-8 rounded object-cover bg-stone-100"
                       />
                     )}
-                    <span>{p.productName}</span>
+                    <div>
+                      <span>{p.productName}</span>
+                      {p.source !== 'manual' && (
+                        <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-900">
+                          Managed by integration
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </td>
                 <td className="px-4 py-3 text-stone-600">{p.category}</td>

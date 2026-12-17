@@ -17,20 +17,25 @@ export interface HealthResponse {
 export interface ProductDTO {
   id: string;
   storeId: string;
-  externalProductId: string;
+  sku: string;
   productName: string;
   description: string | null;
   price: number;
+  currency: string;
   category: string;
   imageUrl: string;
   isActive: boolean;
   tryOnEnabled: boolean;
+  tryOnLocalOverride: boolean;
+  source: string;
+  productPageUrl: string | null;
   sizes: string[];
   sizeChartId: string | null;
   hasSizeChart: boolean;
   audience: ProductAudience | null;
   productType: ProductType;
   tryOnAvailableFor: UploadSection[];
+  syncedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -100,7 +105,34 @@ export interface AdminStoreDTO {
   id: string;
   storeName: string;
   websiteDomain: string;
+  allowedOrigins: string[];
+  hasIntegrationSecret: boolean;
   createdAt: string;
+}
+
+export interface WidgetConfigResponse {
+  eligible: boolean;
+  reason?: string;
+  productId?: string;
+  sku: string;
+  productName?: string;
+  allowedSections: UploadSection[];
+  label?: string;
+}
+
+export interface SyncRunDTO {
+  id: string;
+  storeId: string;
+  source: string;
+  status: string;
+  startedAt: string;
+  finishedAt: string | null;
+  totalCount: number;
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  errorCount: number;
+  errors: Array<{ sku?: string; message: string }>;
 }
 
 export interface AdminProductDTO extends ProductDTO {

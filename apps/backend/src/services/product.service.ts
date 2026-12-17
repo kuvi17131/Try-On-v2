@@ -1,11 +1,14 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { Product } from '@prisma/client';
-import type {
-  ProductDTO,
-  ProductListResponse,
-  SizeRecommendationRequest,
-  SizeRecommendationResponse,
+import {
+  getCompatibleSections,
+  type ProductAudience,
+  type ProductDTO,
+  type ProductListResponse,
+  type ProductType,
+  type SizeRecommendationRequest,
+  type SizeRecommendationResponse,
 } from '@tryon/shared-types';
 import { ProductRepository } from '../repositories/product.repository.js';
 import { SizeChartRepository, toSizeChartDTO } from '../repositories/sizeChart.repository.js';
@@ -76,6 +79,9 @@ export class ProductService {
       imageUrl = product.official_image_url;
     }
 
+    const audience = (product.audience as ProductAudience | null) ?? null;
+    const productType = (product.product_type as ProductType | null) ?? 'GARMENT';
+
     return {
       id: product.id,
       storeId: product.store_id,
@@ -95,6 +101,9 @@ export class ProductService {
             .filter(Boolean),
       sizeChartId: product.size_chart_id ?? null,
       hasSizeChart: Boolean(product.size_chart_id),
+      audience,
+      productType,
+      tryOnAvailableFor: getCompatibleSections(audience),
       createdAt: product.created_at.toISOString(),
       updatedAt: product.updated_at.toISOString(),
     };

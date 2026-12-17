@@ -120,6 +120,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         sizes: ['S', 'M', 'L'],
         is_active: true,
         try_on_enabled: true,
+        audience: 'MEN',
+        product_type: 'GARMENT',
         size_chart_id: CHART_A_ID,
         created_at: new Date(),
         updated_at: new Date(),
@@ -137,6 +139,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         sizes: ['M'],
         is_active: false,
         try_on_enabled: true,
+        audience: 'MEN',
+        product_type: 'GARMENT',
         size_chart_id: null,
         created_at: new Date(),
         updated_at: new Date(),
@@ -154,6 +158,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         sizes: ['ONE SIZE'],
         is_active: true,
         try_on_enabled: false,
+        audience: 'UNISEX_ADULT',
+        product_type: 'ACCESSORY',
         size_chart_id: null,
         created_at: new Date(),
         updated_at: new Date(),
@@ -171,6 +177,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         sizes: ['S', 'M'],
         is_active: true,
         try_on_enabled: true,
+        audience: 'WOMEN',
+        product_type: 'GARMENT',
         size_chart_id: null,
         created_at: new Date(),
         updated_at: new Date(),
@@ -260,6 +268,8 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
           original_filename: input.originalFilename,
           mime_type: input.mimeType,
           file_size: input.fileSize,
+          section: input.section,
+          guardian_confirmed_at: input.guardianConfirmedAt,
           consent_at: input.consentAt,
           created_at: new Date(),
           expires_at: input.expiresAt,
@@ -270,8 +280,19 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       findByIdAndOwner: async (uploadId: string, userId: string, storeId: string) =>
         uploads.find((u) => u.id === uploadId && u.user_id === userId && u.store_id === storeId) ??
         null,
+      findExpired: async (now: Date, limit = 100) =>
+        uploads
+          .filter((u) => u.expires_at.getTime() <= now.getTime())
+          .slice(0, limit)
+          .map((u) => ({
+            ...u,
+            tryon_jobs: jobs
+              .filter((j) => j.upload_id === u.id)
+              .map((j) => ({ id: j.id, result_storage_path: j.result_storage_path })),
+          })),
       deleteById: async (uploadId: string) => {
         uploads = uploads.filter((u) => u.id !== uploadId);
+        jobs = jobs.filter((j) => j.upload_id !== uploadId);
       },
     } as unknown as UploadRepository;
 
@@ -491,6 +512,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', Buffer.from('not-an-image'), 'fake.jpg');
     expect(badImage.status).toBe(400);
 
@@ -500,6 +522,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', oversized, 'big.jpg');
     expect(tooBig.status).toBe(400);
 
@@ -508,6 +531,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('garment', validJpeg, 'garment.jpg');
     expect(garmentAttempt.status).toBe(400);
 
@@ -516,6 +540,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'person.jpg');
     expect(ok.status).toBe(201);
     expect(ok.body.uploadId).toBeDefined();
@@ -529,6 +554,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'person.jpg');
     expect(res.status).toBe(502);
   });
@@ -539,6 +565,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'person.jpg');
     const session = up.headers['x-session-token'];
     const uploadId = up.body.uploadId;
@@ -564,6 +591,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'person.jpg');
     const session = up.headers['x-session-token'];
 
@@ -588,6 +616,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'person.jpg');
     const session = up.headers['x-session-token'];
     const uploadId = up.body.uploadId;
@@ -649,6 +678,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .post('/api/v1/tryon/upload')
       .set('x-store-key', STORE_A_KEY)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'p1.jpg');
     const session = up1.headers['x-session-token'];
 
@@ -674,6 +704,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
         .set('x-store-key', STORE_A_KEY)
         .set('x-session-token', session)
         .field('consent', 'true')
+      .field('section', 'MENSWEAR')
         .attach('photo', validJpeg, `p${i}.jpg`);
       await request(app)
         .post('/api/v1/tryon/generate')
@@ -687,6 +718,7 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
       .set('x-store-key', STORE_A_KEY)
       .set('x-session-token', session)
       .field('consent', 'true')
+      .field('section', 'MENSWEAR')
       .attach('photo', validJpeg, 'over.jpg');
 
     const overRes = await request(app)
@@ -758,5 +790,198 @@ describe('API End-to-End (Mocked DB, Storage & Photoroom)', () => {
     const loggedText = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(loggedText).not.toContain('175');
     logSpy.mockRestore();
+  });
+
+  it('enforces audience matching matrix, blocks mismatches without spending quota, and protects kids uploads', async () => {
+    const providerCalls: GenerateTryOnInput[] = [];
+    mockProviderBehavior = async (input) => {
+      providerCalls.push(input);
+      return { image: await makeJpeg(512, 640), contentType: 'image/png' };
+    };
+
+    const logSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    const makeProd = (
+      id: string,
+      name: string,
+      audience: Product['audience'],
+      productType: Product['product_type'] = 'GARMENT',
+    ): Product => ({
+      id,
+      store_id: STORE_A_ID,
+      external_product_id: `SKU-${id.slice(0, 6)}`,
+      product_name: name,
+      description: null,
+      price: new Prisma.Decimal('59.00'),
+      official_image_url: null,
+      official_image_key: 'garments/oxford.jpg',
+      category: 'Test',
+      sizes: ['M'],
+      is_active: true,
+      try_on_enabled: true,
+      audience,
+      product_type: productType,
+      size_chart_id: null,
+      created_at: new Date(),
+      updated_at: new Date(),
+    });
+
+    const dhotiId = '10000000-0000-4000-8000-000000000001';
+    const sareeId = '10000000-0000-4000-8000-000000000002';
+    const unisexAdultId = '10000000-0000-4000-8000-000000000003';
+    const boysTeeId = '10000000-0000-4000-8000-000000000004';
+    const unisexKidsId = '10000000-0000-4000-8000-000000000005';
+    const accessoryMenId = '10000000-0000-4000-8000-000000000006';
+    const noAudienceId = '10000000-0000-4000-8000-000000000007';
+
+    products.push(
+      makeProd(dhotiId, 'Cotton Dhoti', 'MEN'),
+      makeProd(sareeId, 'Silk Saree', 'WOMEN'),
+      makeProd(unisexAdultId, 'Unisex Hoodie', 'UNISEX_ADULT'),
+      makeProd(boysTeeId, 'Boys Polo', 'BOYS'),
+      makeProd(unisexKidsId, 'Kids Raincoat', 'UNISEX_KIDS'),
+      makeProd(accessoryMenId, 'Mens Tie', 'MEN', 'ACCESSORY'),
+      makeProd(noAudienceId, 'Legacy Kurta', null),
+    );
+
+    const shopperImg = await makeJpeg(400, 500);
+
+    // 1. Missing section -> 400
+    const noSection = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .field('consent', 'true')
+      .attach('photo', shopperImg, 'person.jpg');
+    expect(noSection.status).toBe(400);
+    expect(noSection.body.error.code).toBe('SECTION_REQUIRED');
+
+    // 2. Kids upload without guardianConfirmed=true -> 400
+    const noGuardian = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .field('consent', 'true')
+      .field('section', 'BOYS')
+      .attach('photo', shopperImg, 'kid.jpg');
+    expect(noGuardian.status).toBe(400);
+    expect(noGuardian.body.error.code).toBe('GUARDIAN_CONFIRMATION_REQUIRED');
+
+    // 3. Upload for each section
+    const upMens = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .field('consent', 'true')
+      .field('section', 'MENSWEAR')
+      .attach('photo', shopperImg, 'men.jpg');
+    expect(upMens.status).toBe(201);
+    const cookie = upMens.headers['set-cookie'];
+
+    const upWomens = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .field('consent', 'true')
+      .field('section', 'WOMENSWEAR')
+      .attach('photo', shopperImg, 'women.jpg');
+    expect(upWomens.status).toBe(201);
+
+    const upBoys = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .field('consent', 'true')
+      .field('section', 'BOYS')
+      .field('guardianConfirmed', 'true')
+      .attach('photo', shopperImg, 'boys.jpg');
+    expect(upBoys.status).toBe(201);
+    expect(upBoys.body.isKidsSection).toBe(true);
+
+    const upGirls = await request(app)
+      .post('/api/v1/tryon/upload')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .field('consent', 'true')
+      .field('section', 'GIRLS')
+      .field('guardianConfirmed', 'true')
+      .attach('photo', shopperImg, 'girls.jpg');
+    expect(upGirls.status).toBe(201);
+
+    // Verify kids retention (~2h) vs adult retention (~24h)
+    const mensRow = uploads.find((u) => u.id === upMens.body.uploadId)!;
+    const boysRow = uploads.find((u) => u.id === upBoys.body.uploadId)!;
+    const mensHours = (mensRow.expires_at.getTime() - mensRow.created_at.getTime()) / 3_600_000;
+    const boysHours = (boysRow.expires_at.getTime() - boysRow.created_at.getTime()) / 3_600_000;
+    expect(mensHours).toBeGreaterThan(20);
+    expect(boysHours).toBeLessThanOrEqual(2.1);
+    expect(boysRow.guardian_confirmed_at).not.toBeNull();
+
+    // 4. Blocked combinations spend zero quota, create zero jobs, make zero provider calls
+    const blockedPairs: Array<[string, string, string]> = [
+      [dhotiId, upWomens.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [sareeId, upMens.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [unisexAdultId, upBoys.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [unisexAdultId, upGirls.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [boysTeeId, upMens.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [unisexKidsId, upWomens.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [accessoryMenId, upWomens.body.uploadId, 'AUDIENCE_MISMATCH'],
+      [noAudienceId, upMens.body.uploadId, 'PRODUCT_AUDIENCE_NOT_SET'],
+    ];
+
+    for (const [productId, uploadId, expectedCode] of blockedPairs) {
+      const res = await request(app)
+        .post('/api/v1/tryon/generate')
+        .set('x-store-key', STORE_A_KEY)
+        .set('Cookie', cookie)
+        .send({ productId, uploadId });
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe(expectedCode);
+    }
+
+    expect(jobs).toHaveLength(0);
+    expect(usageRecords).toHaveLength(0);
+    expect(providerCalls).toHaveLength(0);
+
+    // 5. Extra fields in generate still rejected (400)
+    const extraGen = await request(app)
+      .post('/api/v1/tryon/generate')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .send({ productId: dhotiId, uploadId: upMens.body.uploadId, section: 'MENSWEAR' });
+    expect(extraGen.status).toBe(400);
+
+    // 6. Allowed combinations succeed (UNISEX_ADULT for both adult sections, UNISEX_KIDS for both kids sections)
+    const okUnisexAdult1 = await request(app)
+      .post('/api/v1/tryon/generate')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .send({ productId: unisexAdultId, uploadId: upMens.body.uploadId });
+    expect(okUnisexAdult1.status).toBe(202);
+
+    const okUnisexAdult2 = await request(app)
+      .post('/api/v1/tryon/generate')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .send({ productId: unisexAdultId, uploadId: upWomens.body.uploadId });
+    expect(okUnisexAdult2.status).toBe(202);
+
+    const okUnisexKids1 = await request(app)
+      .post('/api/v1/tryon/generate')
+      .set('x-store-key', STORE_A_KEY)
+      .set('Cookie', cookie)
+      .send({ productId: unisexKidsId, uploadId: upBoys.body.uploadId });
+    expect(okUnisexKids1.status).toBe(202);
+
+    // 7. Verify section never appears in logs
+    const allLogs = [
+      ...logSpy.mock.calls.map((c) => String(c[0])),
+      ...errSpy.mock.calls.map((c) => String(c[0])),
+    ].join('\n');
+    expect(allLogs).not.toContain('MENSWEAR');
+    expect(allLogs).not.toContain('WOMENSWEAR');
+    expect(allLogs).not.toContain('BOYS');
+    expect(allLogs).not.toContain('GIRLS');
+
+    logSpy.mockRestore();
+    errSpy.mockRestore();
   });
 });

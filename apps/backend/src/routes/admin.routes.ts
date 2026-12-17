@@ -26,6 +26,10 @@ export function createAdminRouter(): Router {
   router.post('/stores/:storeId/rotate-key', controller.rotateStoreKey);
   router.get('/products', controller.listProducts);
   router.post('/products', garmentUpload.single('image'), controller.createProduct);
+  router.post('/products/check-image', garmentUpload.single('image'), controller.checkGarmentImage);
+  router.post('/products/bulk-audience', controller.bulkSetAudience);
+  router.get('/products/export-csv', controller.exportProductsCsv);
+  router.post('/products/import-csv', controller.importProductsCsv);
   router.patch('/products/:productId', garmentUpload.single('image'), controller.updateProduct);
   router.get('/history', controller.getHistoryAndUsage);
   router.get('/status', controller.getApiStatus);

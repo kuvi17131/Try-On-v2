@@ -33,6 +33,9 @@ const envSchema = z
     MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(25).default(10),
     SANDBOX_DAILY_LIMIT: z.coerce.number().int().min(1).default(100),
     SANDBOX_MONTHLY_LIMIT: z.coerce.number().int().min(1).default(1000),
+    KIDS_UPLOAD_RETENTION_HOURS: z.coerce.number().positive().default(2),
+    GARMENT_MIN_SHORT_SIDE: z.coerce.number().int().min(100).default(400),
+    GARMENT_RECOMMENDED_SHORT_SIDE: z.coerce.number().int().min(200).default(600),
     TRYON_SEND_FIT_HINT: z
       .union([z.boolean(), z.literal('true'), z.literal('false')])
       .optional()
@@ -85,6 +88,22 @@ export function getEnv(): EnvConfig {
   return cachedEnv;
 }
 
-export function setEnvForTesting(env: EnvConfig): void {
-  cachedEnv = env;
+export function setEnvForTesting(
+  env: Omit<
+    EnvConfig,
+    'KIDS_UPLOAD_RETENTION_HOURS' | 'GARMENT_MIN_SHORT_SIDE' | 'GARMENT_RECOMMENDED_SHORT_SIDE'
+  > &
+    Partial<
+      Pick<
+        EnvConfig,
+        'KIDS_UPLOAD_RETENTION_HOURS' | 'GARMENT_MIN_SHORT_SIDE' | 'GARMENT_RECOMMENDED_SHORT_SIDE'
+      >
+    >,
+): void {
+  cachedEnv = {
+    KIDS_UPLOAD_RETENTION_HOURS: 2,
+    GARMENT_MIN_SHORT_SIDE: 400,
+    GARMENT_RECOMMENDED_SHORT_SIDE: 600,
+    ...env,
+  };
 }

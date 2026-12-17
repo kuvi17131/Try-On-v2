@@ -1,6 +1,6 @@
 import { ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
-import type { ProductDTO } from '@tryon/shared-types';
+import { PRODUCT_AUDIENCE_LABELS, type ProductDTO } from '@tryon/shared-types';
 import { formatPrice } from '../utils/format';
 import { TryOnButton } from './TryOnButton';
 import { TryOnModal } from './TryOnModal';
@@ -27,9 +27,16 @@ export function ProductDetails({ product, onAddToCart }: ProductDetailsProps) {
       </div>
 
       <div className="flex flex-col justify-center">
-        <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
-          {product.category}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
+            {product.category}
+          </p>
+          {product.audience && (
+            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+              {PRODUCT_AUDIENCE_LABELS[product.audience]}
+            </span>
+          )}
+        </div>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900">
           {product.productName}
         </h1>
@@ -76,7 +83,11 @@ export function ProductDetails({ product, onAddToCart }: ProductDetailsProps) {
             Add to Cart
           </button>
 
-          <TryOnButton enabled={product.tryOnEnabled} onClick={() => setIsTryOnOpen(true)} />
+          <TryOnButton
+            enabled={product.tryOnEnabled && Boolean(product.audience)}
+            unavailableReason={!product.audience ? 'Try-on unavailable: audience not set' : undefined}
+            onClick={() => setIsTryOnOpen(true)}
+          />
         </div>
       </div>
 

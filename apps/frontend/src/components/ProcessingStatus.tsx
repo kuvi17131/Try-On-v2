@@ -5,6 +5,7 @@ interface ProcessingStatusProps {
   productImageUrl: string;
   productName: string;
   errorMessage: string | null;
+  retryLabel?: string;
   onRetry: () => void;
 }
 
@@ -13,6 +14,7 @@ export function ProcessingStatus({
   productImageUrl,
   productName,
   errorMessage,
+  retryLabel = 'Try Again',
   onRetry,
 }: ProcessingStatusProps) {
   if (errorMessage) {
@@ -27,7 +29,7 @@ export function ProcessingStatus({
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-red-900 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"
         >
           <RotateCcw className="h-4 w-4" />
-          Try Again
+          {retryLabel}
         </button>
       </div>
     );

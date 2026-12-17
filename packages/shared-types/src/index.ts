@@ -1,3 +1,6 @@
+export * from './audience.js';
+import type { ProductAudience, ProductType, UploadSection } from './audience.js';
+
 export interface ApiErrorEnvelope {
   error: {
     code: string;
@@ -25,6 +28,9 @@ export interface ProductDTO {
   sizes: string[];
   sizeChartId: string | null;
   hasSizeChart: boolean;
+  audience: ProductAudience | null;
+  productType: ProductType;
+  tryOnAvailableFor: UploadSection[];
   createdAt: string;
   updatedAt: string;
 }
@@ -38,6 +44,8 @@ export interface UploadResponse {
   uploadId: string;
   mimeType: string;
   fileSize: number;
+  section: UploadSection;
+  isKidsSection: boolean;
   expiresAt: string;
 }
 
@@ -167,6 +175,24 @@ export interface SizeChartRowDTO {
   hipMin: number | null;
   hipMax: number | null;
   sortOrder: number;
+}
+
+export interface GarmentQualityCheckItem {
+  id: 'resolution' | 'blur' | 'brightness' | 'contrast' | 'subject_area';
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  message: string;
+}
+
+export interface GarmentImageQualityReport {
+  valid: boolean;
+  hardFail: boolean;
+  width: number;
+  height: number;
+  shortSide: number;
+  recommendedShortSide: number;
+  minShortSide: number;
+  checks: GarmentQualityCheckItem[];
 }
 
 export interface SizeChartDTO {

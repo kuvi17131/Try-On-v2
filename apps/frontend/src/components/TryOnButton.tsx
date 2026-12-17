@@ -2,20 +2,21 @@ import { Sparkles } from 'lucide-react';
 
 interface TryOnButtonProps {
   enabled: boolean;
+  unavailableReason?: string;
   onClick: () => void;
 }
 
-export function TryOnButton({ enabled, onClick }: TryOnButtonProps) {
+export function TryOnButton({ enabled, unavailableReason, onClick }: TryOnButtonProps) {
   if (!enabled) {
     return (
       <button
         type="button"
         disabled
-        title="Virtual try-on is not available for this item"
+        title={unavailableReason || 'Virtual try-on is not available for this item'}
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-100 px-5 py-3 text-sm font-medium text-stone-400 cursor-not-allowed"
       >
         <Sparkles className="h-4 w-4" />
-        Try On Unavailable for This Item
+        {unavailableReason || 'Try On Unavailable for This Item'}
       </button>
     );
   }

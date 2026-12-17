@@ -72,6 +72,8 @@ model Product {
   sizes               String        @default("S,M,L,XL")
   is_active           Boolean       @default(true)
   try_on_enabled      Boolean       @default(true)
+  audience            String?
+  product_type        String        @default("GARMENT")
   size_chart_id       String?
   created_at          DateTime      @default(now())
   updated_at          DateTime      @updatedAt
@@ -83,6 +85,7 @@ model Product {
 
   @@unique([store_id, external_product_id])
   @@index([store_id, is_active, category])
+  @@index([store_id, audience])
   @@index([size_chart_id])
 }
 
@@ -108,6 +111,8 @@ model Upload {
   original_filename String
   mime_type         String
   file_size         Int
+  section           String?
+  guardian_confirmed_at DateTime?
   consent_at        DateTime
   created_at        DateTime   @default(now())
   expires_at        DateTime

@@ -1,3 +1,4 @@
+import { PRODUCT_AUDIENCES, PRODUCT_TYPES } from '@tryon/shared-types';
 import { z } from 'zod';
 
 export const adminLoginSchema = z
@@ -34,6 +35,16 @@ export const adminCreateProductSchema = z
       .union([z.boolean(), z.literal('true'), z.literal('false')])
       .optional()
       .transform((v) => (v === undefined ? true : v === true || v === 'true')),
+    audience: z.enum(PRODUCT_AUDIENCES, {
+      errorMap: () => ({
+        message: 'Audience is required (MEN, WOMEN, UNISEX_ADULT, BOYS, GIRLS, UNISEX_KIDS).',
+      }),
+    }),
+    productType: z.enum(PRODUCT_TYPES).optional().default('GARMENT'),
+    photoAcknowledged: z
+      .union([z.boolean(), z.literal('true'), z.literal('false')])
+      .optional()
+      .transform((v) => v === true || v === 'true'),
     sizeChartId: z
       .union([z.string().uuid(), z.literal(''), z.null()])
       .optional()
@@ -66,6 +77,15 @@ export const adminUpdateProductSchema = z
       .union([z.boolean(), z.literal('true'), z.literal('false')])
       .optional()
       .transform((v) => (v === undefined ? undefined : v === true || v === 'true')),
+    audience: z
+      .union([z.enum(PRODUCT_AUDIENCES), z.literal(''), z.null()])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v ? v : null)),
+    productType: z.enum(PRODUCT_TYPES).optional(),
+    photoAcknowledged: z
+      .union([z.boolean(), z.literal('true'), z.literal('false')])
+      .optional()
+      .transform((v) => v === true || v === 'true'),
     sizeChartId: z
       .union([z.string().uuid(), z.literal(''), z.null()])
       .optional()
@@ -129,3 +149,21 @@ export const adminSizeChartSchema = z
       seen.add(norm);
     }
   });
+
+export const adminBulkSetAudienceSchema = z
+  .object({
+    productIds: z.array(z.string().uuid('Invalid product ID')).min(1, 'Select at least one product'),
+    audience: z.enum(PRODUCT_AUDIENCES, {
+      errorMap: () => ({
+        message: 'Valid audience is required (MEN, WOMEN, UNISEX_ADULT, BOYS, GIRLS, UNISEX_KIDS).',
+      }),
+    }),
+  })
+  .strict();
+
+export const adminCsvImportSchema = z
+  .object({
+    storeId: z.string().uuid('Valid storeId is required'),
+    csv: z.string().min(1, 'CSV content is required'),
+  })
+  .strict();

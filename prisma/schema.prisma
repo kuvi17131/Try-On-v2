@@ -20,6 +20,27 @@ enum MeasurementUnit {
   IN
 }
 
+enum ProductAudience {
+  MEN
+  WOMEN
+  UNISEX_ADULT
+  BOYS
+  GIRLS
+  UNISEX_KIDS
+}
+
+enum ProductType {
+  GARMENT
+  ACCESSORY
+}
+
+enum UploadSection {
+  MENSWEAR
+  WOMENSWEAR
+  BOYS
+  GIRLS
+}
+
 model SizeChart {
   id         String          @id @default(uuid())
   store_id   String
@@ -85,6 +106,8 @@ model Product {
   sizes               String[]      @default(["S", "M", "L", "XL"])
   is_active           Boolean       @default(true)
   try_on_enabled      Boolean       @default(true)
+  audience            ProductAudience?
+  product_type        ProductType   @default(GARMENT)
   size_chart_id       String?
   created_at          DateTime      @default(now())
   updated_at          DateTime      @updatedAt
@@ -96,6 +119,7 @@ model Product {
 
   @@unique([store_id, external_product_id])
   @@index([store_id, is_active, category])
+  @@index([store_id, audience])
   @@index([size_chart_id])
 }
 
@@ -121,6 +145,8 @@ model Upload {
   original_filename String
   mime_type         String
   file_size         Int
+  section           UploadSection?
+  guardian_confirmed_at DateTime?
   consent_at        DateTime
   created_at        DateTime   @default(now())
   expires_at        DateTime

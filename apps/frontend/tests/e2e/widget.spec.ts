@@ -56,6 +56,9 @@ test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async
           isActive: true,
           tryOnEnabled: true,
           sizes: ['S', 'M', 'L'],
+          audience: 'MEN',
+          productType: 'GARMENT',
+          tryOnAvailableFor: ['MENSWEAR'],
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         },
@@ -70,8 +73,17 @@ test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async
   await expect(tryOnBtn).toBeVisible();
   await tryOnBtn.click();
 
-  const modalTitle = page.locator('#tryon-widget-container >> text=AI Virtual Try-On');
+  const modalTitle = page.locator('#tryon-widget-container >> h2:has-text("AI Virtual Try-On")');
   await expect(modalTitle).toBeVisible();
+
+  // Menswear enabled & preselected; Womenswear, Boys, Girls disabled
+  await expect(
+    page.locator('#tryon-widget-container >> button[aria-label="Womenswear"]'),
+  ).toBeDisabled();
+  await expect(page.locator('#tryon-widget-container >> button[aria-label="Boys"]')).toBeDisabled();
+  await expect(
+    page.locator('#tryon-widget-container >> button[aria-label="Girls"]'),
+  ).toBeDisabled();
 
   const consentCheckbox = page.locator('#tryon-widget-container >> input[type="checkbox"]');
   await expect(consentCheckbox).toBeVisible();
@@ -81,4 +93,80 @@ test('widget renders in Shadow DOM at 375x812 on examples/host-page.html', async
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
+});
+
+test('widget shows guardian confirmation for kids product at 375x812', async ({ page }) => {
+  await page.route(`**/api/v1/products/${PRODUCT_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        product: {
+          id: PRODUCT_ID,
+          storeId: 'demo-store',
+          externalProductId: 'SKU-KIDS',
+          productName: 'Boys Cotton Polo',
+          description: 'Kids polo',
+          price: 35,
+          category: 'Kids',
+          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+          isActive: true,
+          tryOnEnabled: true,
+          sizes: ['6Y', '8Y'],
+          audience: 'BOYS',
+          productType: 'GARMENT',
+          tryOnAvailableFor: ['BOYS'],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${baseUrl}/examples/host-page.html`);
+
+  await page.locator('#tryon-widget-container >> button:has-text("Try It On Yourself")').click();
+  await expect(
+    page.locator('#tryon-widget-container >> text=I am the parent or guardian'),
+  ).toBeVisible();
+  await expect(
+    page.locator('#tryon-widget-container >> button[aria-label="Menswear"]'),
+  ).toBeDisabled();
+});
+
+test('widget blocks try-on when product audience is not set at 375x812', async ({ page }) => {
+  await page.route(`**/api/v1/products/${PRODUCT_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        product: {
+          id: PRODUCT_ID,
+          storeId: 'demo-store',
+          externalProductId: 'SKU-LEGACY',
+          productName: 'Legacy Shirt',
+          description: 'Legacy item',
+          price: 45,
+          category: 'Tops',
+          imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+          isActive: true,
+          tryOnEnabled: true,
+          sizes: ['M'],
+          audience: null,
+          productType: 'GARMENT',
+          tryOnAvailableFor: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+    });
+  });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${baseUrl}/examples/host-page.html`);
+
+  await expect(
+    page.locator('#tryon-widget-container >> button:has-text("Try-on unavailable: audience not set")'),
+  ).toBeDisabled();
 });

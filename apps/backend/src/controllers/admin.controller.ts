@@ -2,8 +2,17 @@ import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, Response } from 'express';
 import sharp from 'sharp';
-import type { AdminApiStatusResponse, AdminProductDTO } from '@tryon/shared-types';
+import {
+  PRODUCT_AUDIENCES,
+  PRODUCT_TYPES,
+  getCompatibleSections,
+  type AdminApiStatusResponse,
+  type AdminProductDTO,
+  type ProductAudience,
+  type ProductType,
+} from '@tryon/shared-types';
 import { getEnv } from '../config/env.js';
+import { getPrisma } from '../config/prisma.js';
 import { ADMIN_COOKIE_NAME, signAdminToken } from '../middleware/adminAuth.js';
 import { getTryOnProvider } from '../providers/photoroom.provider.js';
 import { ProductRepository } from '../repositories/product.repository.js';
@@ -14,9 +23,11 @@ import { getStorageService } from '../services/storage.service.js';
 import { UsageService } from '../services/usage.service.js';
 import { constantTimeEqual, sha256Hex } from '../utils/crypto.js';
 import { badRequest, notFound, unauthorized } from '../utils/errors.js';
-import { validateGarmentBuffer } from '../utils/imageValidation.js';
+import { analyzeGarmentImageQuality, validateGarmentBuffer } from '../utils/imageValidation.js';
 import {
+  adminBulkSetAudienceSchema,
   adminCreateProductSchema,
+  adminCsvImportSchema,
   adminLoginSchema,
   adminSizeChartSchema,
   adminUpdateProductSchema,
@@ -131,6 +142,11 @@ export class AdminController {
                   .filter(Boolean),
             sizeChartId: p.size_chart_id ?? null,
             hasSizeChart: Boolean(p.size_chart_id),
+            audience: (p.audience as ProductAudience | null) ?? null,
+            productType: ((p.product_type as ProductType | null) ?? 'GARMENT'),
+            tryOnAvailableFor: getCompatibleSections(
+              (p.audience as ProductAudience | null) ?? null,
+            ),
             hasOfficialImageKey: Boolean(p.official_image_key),
             officialImageUrl: p.official_image_url,
             createdAt: p.created_at.toISOString(),
@@ -151,7 +167,29 @@ export class AdminController {
         throw badRequest('IMAGE_REQUIRED', 'Official garment image file is required.');
       }
 
+      if (body.tryOnEnabled && !body.audience) {
+        throw badRequest(
+          'AUDIENCE_REQUIRED',
+          'Audience is required before enabling virtual try-on.',
+        );
+      }
+      if (body.tryOnEnabled && !body.photoAcknowledged) {
+        throw badRequest(
+          'PHOTO_ACK_REQUIRED',
+          'Please confirm this photo shows the whole product clearly with the pattern visible.',
+        );
+      }
+
       const validBuffer = await validateGarmentBuffer(req.file.buffer);
+      const qualityReport = await analyzeGarmentImageQuality(validBuffer);
+      if (qualityReport.hardFail) {
+        const resCheck = qualityReport.checks.find((c) => c.status === 'fail');
+        throw badRequest(
+          'GARMENT_RESOLUTION_TOO_LOW',
+          resCheck?.message || 'Product image does not meet minimum resolution requirements.',
+        );
+      }
+
       const storageKey = `garments/${body.storeId}/${body.externalProductId}-${Date.now()}.jpg`;
       const jpegBuffer = await sharp(validBuffer).jpeg({ quality: 90 }).toBuffer();
       await getStorageService().uploadPrivateObject(storageKey, jpegBuffer, 'image/jpeg');
@@ -167,6 +205,8 @@ export class AdminController {
         sizes: (isSqlite ? body.sizes.join(',') : body.sizes) as never,
         is_active: body.isActive,
         try_on_enabled: body.tryOnEnabled,
+        audience: body.audience,
+        product_type: body.productType,
         size_chart_id: body.sizeChartId ?? null,
         official_image_key: storageKey,
       });
@@ -185,10 +225,37 @@ export class AdminController {
       if (!existing) throw notFound('PRODUCT_NOT_FOUND', 'Product not found.');
 
       const body = adminUpdateProductSchema.parse(req.body);
+      const nextTryOnEnabled = body.tryOnEnabled ?? existing.try_on_enabled;
+      const nextAudience =
+        body.audience !== undefined
+          ? body.audience
+          : ((existing.audience as ProductAudience | null) ?? null);
+
+      if (nextTryOnEnabled && !nextAudience) {
+        throw badRequest(
+          'AUDIENCE_REQUIRED',
+          'Audience is required before enabling virtual try-on.',
+        );
+      }
+
       let newImageKey: string | undefined;
 
       if (req.file) {
+        if (nextTryOnEnabled && !body.photoAcknowledged) {
+          throw badRequest(
+            'PHOTO_ACK_REQUIRED',
+            'Please confirm this photo shows the whole product clearly with the pattern visible.',
+          );
+        }
         const validBuffer = await validateGarmentBuffer(req.file.buffer);
+        const qualityReport = await analyzeGarmentImageQuality(validBuffer);
+        if (qualityReport.hardFail) {
+          const resCheck = qualityReport.checks.find((c) => c.status === 'fail');
+          throw badRequest(
+            'GARMENT_RESOLUTION_TOO_LOW',
+            resCheck?.message || 'Product image does not meet minimum resolution requirements.',
+          );
+        }
         newImageKey = `garments/${existing.store_id}/${existing.external_product_id}-${Date.now()}.jpg`;
         const jpegBuffer = await sharp(validBuffer).jpeg({ quality: 90 }).toBuffer();
         await getStorageService().uploadPrivateObject(newImageKey, jpegBuffer, 'image/jpeg');
@@ -205,6 +272,8 @@ export class AdminController {
           : {}),
         ...(body.isActive !== undefined ? { is_active: body.isActive } : {}),
         ...(body.tryOnEnabled !== undefined ? { try_on_enabled: body.tryOnEnabled } : {}),
+        ...(body.audience !== undefined ? { audience: body.audience } : {}),
+        ...(body.productType !== undefined ? { product_type: body.productType } : {}),
         ...(body.sizeChartId !== undefined
           ? body.sizeChartId
             ? { size_chart: { connect: { id: body.sizeChartId } } }
@@ -217,7 +286,218 @@ export class AdminController {
         id: updated.id,
         isActive: updated.is_active,
         tryOnEnabled: updated.try_on_enabled,
+        audience: updated.audience,
+        productType: updated.product_type,
       });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  checkGarmentImage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.file) {
+        throw badRequest('IMAGE_REQUIRED', 'Image file is required.');
+      }
+      const report = await analyzeGarmentImageQuality(req.file.buffer);
+      res.json(report);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  bulkSetAudience = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const body = adminBulkSetAudienceSchema.parse(req.body);
+      const result = await getPrisma().product.updateMany({
+        where: { id: { in: body.productIds } },
+        data: { audience: body.audience },
+      });
+      res.json({ updatedCount: result.count, audience: body.audience });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  exportProductsCsv = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const products = await this.productRepo.listAllForAdmin();
+      const esc = (v: string | number | boolean | null | undefined): string => {
+        const str = v === null || v === undefined ? '' : String(v);
+        if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      };
+      const header = [
+        'external_product_id',
+        'product_name',
+        'description',
+        'price',
+        'category',
+        'sizes',
+        'audience',
+        'product_type',
+        'is_active',
+        'try_on_enabled',
+        'official_image_url',
+      ].join(',');
+
+      const lines = products.map((p) => {
+        const sizesStr = Array.isArray(p.sizes) ? p.sizes.join('|') : String(p.sizes);
+        return [
+          esc(p.external_product_id),
+          esc(p.product_name),
+          esc(p.description ?? ''),
+          esc(Number(p.price)),
+          esc(p.category),
+          esc(sizesStr),
+          esc(p.audience ?? ''),
+          esc(p.product_type ?? 'GARMENT'),
+          esc(p.is_active),
+          esc(p.try_on_enabled),
+          esc(p.official_image_url ?? ''),
+        ].join(',');
+      });
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="products-export.csv"');
+      res.send([header, ...lines].join('\n'));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  importProductsCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const body = adminCsvImportSchema.parse(req.body);
+      const rawLines = body.csv
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (rawLines.length < 2) {
+        throw badRequest('CSV_EMPTY', 'CSV must include a header row and at least one product row.');
+      }
+
+      const parseCsvLine = (line: string): string[] => {
+        const result: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+              current += '"';
+              i += 1;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current.trim());
+        return result;
+      };
+
+      const headers = parseCsvLine(rawLines[0] ?? '').map((h) => h.toLowerCase());
+      const requiredCols = ['external_product_id', 'product_name', 'price', 'category', 'audience'];
+      for (const col of requiredCols) {
+        if (!headers.includes(col)) {
+          throw badRequest('CSV_MISSING_COLUMN', `CSV is missing required column "${col}".`);
+        }
+      }
+
+      const isSqlite = getEnv().DATABASE_URL.startsWith('file:');
+      const prisma = getPrisma();
+      let importedCount = 0;
+
+      for (let rowIdx = 1; rowIdx < rawLines.length; rowIdx++) {
+        const values = parseCsvLine(rawLines[rowIdx] ?? '');
+        const row: Record<string, string> = {};
+        headers.forEach((h, i) => {
+          row[h] = values[i] ?? '';
+        });
+
+        const lineNum = rowIdx + 1;
+        const extId = row.external_product_id;
+        const name = row.product_name;
+        const price = Number(row.price);
+        const category = row.category;
+
+        if (!extId || !name || !category || Number.isNaN(price) || price <= 0) {
+          throw badRequest(
+            'CSV_INVALID_ROW',
+            `Row ${lineNum}: external_product_id, product_name, category, and positive price are required.`,
+          );
+        }
+
+        const rawAudience = (row.audience ?? '').toUpperCase();
+        if (!PRODUCT_AUDIENCES.includes(rawAudience as ProductAudience)) {
+          throw badRequest(
+            'CSV_INVALID_AUDIENCE',
+            `Row ${lineNum}: invalid audience "${row.audience ?? ''}". Must be one of ${PRODUCT_AUDIENCES.join(', ')}.`,
+          );
+        }
+
+        const rawType = (row.product_type || 'GARMENT').toUpperCase();
+        if (!PRODUCT_TYPES.includes(rawType as ProductType)) {
+          throw badRequest(
+            'CSV_INVALID_PRODUCT_TYPE',
+            `Row ${lineNum}: invalid product_type "${row.product_type ?? ''}". Must be GARMENT or ACCESSORY.`,
+          );
+        }
+
+        const sizesArr = (row.sizes || 'S|M|L|XL')
+          .split(/[|,]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const isActive = row.is_active ? row.is_active.toLowerCase() !== 'false' : true;
+        const tryOnEnabled = row.try_on_enabled
+          ? row.try_on_enabled.toLowerCase() === 'true'
+          : rawType === 'GARMENT';
+
+        await prisma.product.upsert({
+          where: {
+            store_id_external_product_id: {
+              store_id: body.storeId,
+              external_product_id: extId,
+            },
+          },
+          update: {
+            product_name: name,
+            description: row.description || null,
+            price,
+            category,
+            sizes: (isSqlite ? sizesArr.join(',') : sizesArr) as never,
+            audience: rawAudience as ProductAudience,
+            product_type: rawType as ProductType,
+            is_active: isActive,
+            try_on_enabled: tryOnEnabled,
+            ...(row.official_image_url ? { official_image_url: row.official_image_url } : {}),
+          },
+          create: {
+            store_id: body.storeId,
+            external_product_id: extId,
+            product_name: name,
+            description: row.description || null,
+            price,
+            category,
+            sizes: (isSqlite ? sizesArr.join(',') : sizesArr) as never,
+            audience: rawAudience as ProductAudience,
+            product_type: rawType as ProductType,
+            is_active: isActive,
+            try_on_enabled: tryOnEnabled,
+            official_image_url: row.official_image_url || null,
+          },
+        });
+        importedCount += 1;
+      }
+
+      res.json({ importedCount });
     } catch (err) {
       next(err);
     }

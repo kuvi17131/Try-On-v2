@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  TryOnGenerateResponse,
-  TryOnHistoryResponse,
-  TryOnJobResponse,
-  TryOnJobStatus,
+import {
+  PRODUCT_AUDIENCE_LABELS,
+  isCompatible,
+  type ProductAudience,
+  type TryOnGenerateResponse,
+  type TryOnHistoryResponse,
+  type TryOnJobResponse,
+  type TryOnJobStatus,
+  type UploadSection,
 } from '@tryon/shared-types';
 import { getEnv } from '../config/env.js';
 import { getTryOnProvider } from '../providers/photoroom.provider.js';
@@ -12,7 +16,7 @@ import {
   TryOnProviderError,
 } from '../providers/tryon-provider.interface.js';
 import { TryOnRepository, type TryOnJobWithProduct } from '../repositories/tryon.repository.js';
-import { AppError, notFound } from '../utils/errors.js';
+import { AppError, notFound, unprocessableEntity } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { ProductService } from './product.service.js';
 import { getStorageService, type StorageProvider } from './storage.service.js';
@@ -47,6 +51,24 @@ export class TryOnService {
       params.storeId,
       params.productId,
     );
+
+    // 2b. Verify product audience & upload section compatibility
+    const productAudience = (product.audience as ProductAudience | null) ?? null;
+    if (!productAudience) {
+      throw unprocessableEntity(
+        'PRODUCT_AUDIENCE_NOT_SET',
+        "Try-on isn't available for this item yet because its audience has not been set.",
+      );
+    }
+
+    const uploadSection = (upload.section as UploadSection | null) ?? null;
+    if (!isCompatible(uploadSection, productAudience)) {
+      const audienceLabel = PRODUCT_AUDIENCE_LABELS[productAudience] ?? productAudience;
+      throw unprocessableEntity(
+        'AUDIENCE_MISMATCH',
+        `This item is designed for ${audienceLabel}. Choose a matching collection to try it on.`,
+      );
+    }
 
     // 3. Enforce duplicate protection (one active PENDING/PROCESSING job per user+upload+product)
     const { job, duplicate } = await this.tryOnRepo.createWithActiveLock({

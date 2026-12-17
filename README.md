@@ -6,7 +6,7 @@ Embeddable AI virtual try-on plugin and demo e-commerce storefront powered by th
 
 1. **Shopper photo only**: Customers upload only their own photo. No garment upload, garment URL, garment ID, or prompt is ever accepted from the browser.
 2. **Strict generate contract**: `POST /api/v1/tryon/generate` accepts `{ productId, uploadId }` only (Zod `.strict()`).
-3. **Server-verified garment**: The backend verifies store key, product ownership, `is_active`, and `try_on_enabled`, then fetches the official garment image server-side.
+3. **Server-verified garment & audience**: The backend verifies store key, product ownership, `is_active`, `try_on_enabled`, and collection-vs-audience compatibility (`MENSWEAR`/`WOMENSWEAR`/`BOYS`/`GIRLS` vs `Product.audience`) before fetching the official garment image server-side.
 4. **Backend-only Photoroom calls**: `PHOTOROOM_API_KEY` never appears in frontend bundles, logs, or Git.
 5. **Private storage & signed URLs**: Uploads and try-on results live in a private Supabase Storage bucket and are accessed via short-lived signed URLs.
 
@@ -18,7 +18,7 @@ Embeddable AI virtual try-on plugin and demo e-commerce storefront powered by th
 - `prisma` — PostgreSQL schema (`schema.prisma`) and development seed (`seed.ts`)
 - `scripts/smoke-test.ts` — Direct Photoroom Sandbox smoke test
 - `examples/host-page.html` — Plain static HTML host page embedding `widget.js`
-- `docs/` — Architecture, API, Photoroom, Widget, Security, Supabase, and Deployment guides
+- `docs/` — Architecture, API, Admin ([docs/ADMIN.md](docs/ADMIN.md)), Photoroom, Widget, Security, Supabase, and Deployment guides
 
 ## Quick Start (Local Mode — SQLite & Local Storage)
 

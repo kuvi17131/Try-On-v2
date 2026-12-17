@@ -28,6 +28,10 @@ export function notFound(code = 'NOT_FOUND', message = 'Resource not found'): Ap
   return new AppError(404, code, message);
 }
 
+export function unprocessableEntity(code: string, message: string): AppError {
+  return new AppError(422, code, message);
+}
+
 export function tooManyRequests(code: string, message: string): AppError {
   return new AppError(429, code, message);
 }

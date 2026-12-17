@@ -17,6 +17,8 @@ interface SeedProductDef {
   price: string;
   category: string;
   sizes: string[];
+  audience: 'MEN' | 'WOMEN' | 'UNISEX_ADULT' | 'BOYS' | 'GIRLS' | 'UNISEX_KIDS';
+  productType: 'GARMENT' | 'ACCESSORY';
   isActive: boolean;
   tryOnEnabled: boolean;
   filename: string;
@@ -31,6 +33,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '78.00',
     category: 'Tops',
     sizes: ['S', 'M', 'L', 'XL'],
+    audience: 'MEN',
+    productType: 'GARMENT',
     isActive: true,
     tryOnEnabled: true,
     filename: 'oxford-shirt.jpg',
@@ -43,6 +47,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '48.00',
     category: 'Tops',
     sizes: ['XS', 'S', 'M', 'L'],
+    audience: 'UNISEX_ADULT',
+    productType: 'GARMENT',
     isActive: true,
     tryOnEnabled: true,
     filename: 'linen-tee.jpg',
@@ -55,6 +61,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '245.00',
     category: 'Outerwear',
     sizes: ['S', 'M', 'L'],
+    audience: 'UNISEX_ADULT',
+    productType: 'GARMENT',
     isActive: true,
     tryOnEnabled: true,
     filename: 'wool-trench.jpg',
@@ -67,6 +75,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '165.00',
     category: 'Outerwear',
     sizes: ['S', 'M', 'L', 'XL'],
+    audience: 'MEN',
+    productType: 'GARMENT',
     isActive: true,
     tryOnEnabled: true,
     filename: 'chore-jacket.jpg',
@@ -79,6 +89,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '135.00',
     category: 'Dresses',
     sizes: ['XS', 'S', 'M', 'L'],
+    audience: 'WOMEN',
+    productType: 'GARMENT',
     isActive: true,
     tryOnEnabled: true,
     filename: 'poplin-dress.jpg',
@@ -91,6 +103,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '95.00',
     category: 'Outerwear',
     sizes: ['ONE SIZE'],
+    audience: 'UNISEX_ADULT',
+    productType: 'ACCESSORY',
     isActive: true,
     tryOnEnabled: false,
     filename: 'cashmere-scarf.jpg',
@@ -103,6 +117,8 @@ const SEED_PRODUCTS: SeedProductDef[] = [
     price: '210.00',
     category: 'Outerwear',
     sizes: ['M', 'L'],
+    audience: 'MEN',
+    productType: 'GARMENT',
     isActive: false,
     tryOnEnabled: false,
     filename: 'archived-blazer.jpg',
@@ -243,6 +259,8 @@ async function main(): Promise<void> {
         sizes: item.sizes,
         is_active: item.isActive,
         try_on_enabled: item.tryOnEnabled,
+        audience: item.audience,
+        product_type: item.productType,
         official_image_key: storageKey,
         ...(attachDemoChart ? { size_chart_id: attachDemoChart } : {}),
       },
@@ -256,6 +274,8 @@ async function main(): Promise<void> {
         sizes: item.sizes,
         is_active: item.isActive,
         try_on_enabled: item.tryOnEnabled,
+        audience: item.audience,
+        product_type: item.productType,
         official_image_key: storageKey,
         size_chart_id: attachDemoChart,
       },

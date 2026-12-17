@@ -1,6 +1,12 @@
-import { Sparkles, X } from 'lucide-react';
+import { AlertCircle, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ProductDTO, TryOnJobResponse } from '@tryon/shared-types';
+import {
+  getCompatibleSections,
+  isKidsSection,
+  type ProductDTO,
+  type TryOnJobResponse,
+  type UploadSection,
+} from '@tryon/shared-types';
 import {
   ApiClientError,
   deleteTryOnPhotoAndResult,
@@ -43,15 +49,28 @@ export function TryOnModal({
   const [localRecommended, setLocalRecommended] = useState<string | null>(
     recommendedSize ?? null,
   );
+  const compatibleSections = getCompatibleSections(product.audience);
+  const preselectedSection = compatibleSections.length === 1 ? (compatibleSections[0] ?? null) : null;
+
+  const [section, setSection] = useState<UploadSection | null>(preselectedSection);
+  const [guardianConfirmed, setGuardianConfirmed] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [uploadId, setUploadId] = useState<string | null>(null);
   const [job, setJob] = useState<TryOnJobResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const generateLockRef = useRef(false);
   const pollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const nextCompatible = getCompatibleSections(product.audience);
+    setSection(nextCompatible.length === 1 ? (nextCompatible[0] ?? null) : null);
+    setGuardianConfirmed(false);
+    setUploadId(null);
+  }, [product.id, product.audience]);
 
   useEffect(() => {
     setLocalSize(selectedSize);
@@ -74,6 +93,7 @@ export function TryOnModal({
     if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
     generateLockRef.current = false;
     setErrorMessage(null);
+    setErrorCode(null);
     setJob(null);
     setState(uploadId ? 'ready' : selectedFile ? 'consent' : 'idle');
   };
@@ -115,18 +135,36 @@ export function TryOnModal({
     }, delayMs);
   };
 
+  const handleSectionChange = (nextSection: UploadSection) => {
+    setSection(nextSection);
+    if (!isKidsSection(nextSection)) {
+      setGuardianConfirmed(false);
+    }
+    setUploadId(null);
+    setErrorMessage(null);
+    setErrorCode(null);
+  };
+
   const handleUploadAndGenerate = async () => {
     if (generateLockRef.current) return;
-    if (!selectedFile || !consent) return;
+    if (!selectedFile || !consent || !section) return;
+    if (isKidsSection(section) && !guardianConfirmed) return;
 
     generateLockRef.current = true;
     setErrorMessage(null);
+    setErrorCode(null);
 
     try {
       let activeUploadId = uploadId;
       if (!activeUploadId) {
         setState('uploading');
-        const uploaded = await uploadPersonPhoto(selectedFile, consent, { apiBase, storeKey });
+        const uploaded = await uploadPersonPhoto(
+          selectedFile,
+          consent,
+          section,
+          guardianConfirmed,
+          { apiBase, storeKey },
+        );
         activeUploadId = uploaded.uploadId;
         setUploadId(activeUploadId);
         setState('ready');
@@ -144,7 +182,9 @@ export function TryOnModal({
       pollJob(started.jobId, 0);
     } catch (err) {
       const msg = err instanceof ApiClientError ? err.message : 'Failed to start virtual try-on.';
+      const code = err instanceof ApiClientError ? err.code : null;
       setErrorMessage(msg);
+      setErrorCode(code);
       setState('error');
       generateLockRef.current = false;
     }
@@ -204,7 +244,24 @@ export function TryOnModal({
         </div>
 
         <div className="mt-5">
-          {state === 'result' && job ? (
+          {!product.audience ? (
+            <div className="rounded-2xl border border-stone-200 bg-stone-50 p-6 text-center">
+              <AlertCircle className="mx-auto h-8 w-8 text-stone-500" />
+              <h3 className="mt-3 text-base font-semibold text-stone-900">
+                Try-on isn&apos;t available for this item yet
+              </h3>
+              <p className="mt-1.5 text-sm text-stone-600">
+                The store has not configured the audience collection for this product yet.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-4 rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800"
+              >
+                Back to Product
+              </button>
+            </div>
+          ) : state === 'result' && job ? (
             <TryOnResult
               job={job}
               selectedSize={localSize}
@@ -224,6 +281,11 @@ export function TryOnModal({
               productImageUrl={product.imageUrl}
               productName={product.productName}
               errorMessage={errorMessage}
+              retryLabel={
+                errorCode === 'AUDIENCE_MISMATCH' || errorCode === 'PRODUCT_AUDIENCE_NOT_SET'
+                  ? 'Back'
+                  : 'Try Again'
+              }
               onRetry={resetToUpload}
             />
           ) : (
@@ -267,22 +329,37 @@ export function TryOnModal({
               )}
 
               <PhotoUploader
+                productAudience={product.audience}
+                section={section}
+                guardianConfirmed={guardianConfirmed}
                 selectedFile={selectedFile}
                 previewUrl={previewUrl}
                 consent={consent}
                 isUploading={isBusy}
+                onSectionChange={handleSectionChange}
+                onGuardianConfirmedChange={setGuardianConfirmed}
                 onSelectFile={handleSelectFile}
                 onConsentChange={setConsent}
               />
 
               <button
                 type="button"
-                disabled={!selectedFile || !consent || isBusy}
+                disabled={
+                  !section ||
+                  (isKidsSection(section) && !guardianConfirmed) ||
+                  !selectedFile ||
+                  !consent ||
+                  isBusy
+                }
                 onClick={() => void handleUploadAndGenerate()}
                 className="w-full rounded-xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {state === 'uploading' ? 'Uploading your photo...' : 'Generate Virtual Try-On'}
               </button>
+
+              <p className="text-center text-[11px] text-stone-500">
+                AI virtual try-on preview (sandbox mode) — results are illustrative and may vary.
+              </p>
             </div>
           )}
         </div>

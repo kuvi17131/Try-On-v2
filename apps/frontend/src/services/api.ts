@@ -4,9 +4,12 @@ import type {
   AdminStoreDTO,
   AdminUsageHistoryItem,
   ApiErrorEnvelope,
+  GarmentImageQualityReport,
   HealthResponse,
+  ProductAudience,
   ProductDTO,
   ProductListResponse,
+  ProductType,
   SizeChartDTO,
   SizeChartRowDTO,
   SizeRecommendationRequest,
@@ -16,6 +19,7 @@ import type {
   TryOnHistoryResponse,
   TryOnJobResponse,
   UploadResponse,
+  UploadSection,
   UsageSummaryResponse,
 } from '@tryon/shared-types';
 
@@ -150,11 +154,17 @@ export async function fetchSizeRecommendation(
 export async function uploadPersonPhoto(
   file: File,
   consent: boolean,
+  section: UploadSection,
+  guardianConfirmed?: boolean,
   opts?: { apiBase?: string; storeKey?: string },
 ): Promise<UploadResponse> {
   const form = new FormData();
   form.append('photo', file);
   form.append('consent', consent ? 'true' : 'false');
+  form.append('section', section);
+  if (guardianConfirmed) {
+    form.append('guardianConfirmed', 'true');
+  }
   return apiRequest<UploadResponse>('/api/v1/tryon/upload', {
     method: 'POST',
     body: form,
@@ -243,7 +253,14 @@ export async function adminCreateProduct(form: FormData): Promise<{ id: string }
 
 export async function adminUpdateProduct(
   productId: string,
-  data: FormData | { isActive?: boolean; tryOnEnabled?: boolean },
+  data:
+    | FormData
+    | {
+        isActive?: boolean;
+        tryOnEnabled?: boolean;
+        audience?: ProductAudience | null;
+        productType?: ProductType;
+      },
 ): Promise<void> {
   if (data instanceof FormData) {
     await apiRequest('/api/v1/admin/products/' + productId, {
@@ -334,4 +351,45 @@ export async function adminDuplicateSizeChart(chartId: string): Promise<SizeChar
 
 export async function adminDeleteSizeChart(chartId: string): Promise<void> {
   await apiRequest<void>(`/api/v1/admin/size-charts/${chartId}`, { method: 'DELETE' });
+}
+
+export async function adminCheckGarmentImage(file: File): Promise<GarmentImageQualityReport> {
+  const form = new FormData();
+  form.append('image', file);
+  return apiRequest<GarmentImageQualityReport>('/api/v1/admin/products/check-image', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function adminBulkSetAudience(
+  productIds: string[],
+  audience: ProductAudience,
+): Promise<{ updatedCount: number; audience: ProductAudience }> {
+  return apiRequest('/api/v1/admin/products/bulk-audience', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ productIds, audience }),
+  });
+}
+
+export async function adminExportProductsCsv(): Promise<string> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/admin/products/export-csv`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new ApiClientError(response.status, 'EXPORT_FAILED', 'Failed to export products CSV');
+  }
+  return response.text();
+}
+
+export async function adminImportProductsCsv(
+  storeId: string,
+  csv: string,
+): Promise<{ importedCount: number }> {
+  return apiRequest('/api/v1/admin/products/import-csv', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storeId, csv }),
+  });
 }

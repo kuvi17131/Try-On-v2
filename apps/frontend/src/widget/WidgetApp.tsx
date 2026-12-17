@@ -45,7 +45,11 @@ export function WidgetApp({ productId, apiBase, storeKey, onAddToCart }: WidgetA
 
   return (
     <div>
-      <TryOnButton enabled={product.tryOnEnabled} onClick={() => setIsOpen(true)} />
+      <TryOnButton
+        enabled={product.tryOnEnabled && Boolean(product.audience)}
+        unavailableReason={!product.audience ? 'Try-on unavailable: audience not set' : undefined}
+        onClick={() => setIsOpen(true)}
+      />
       <TryOnModal
         isOpen={isOpen}
         product={product}

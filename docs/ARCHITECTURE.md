@@ -2,16 +2,16 @@
 
 ## Overview
 
-The system is structured as an npm workspaces monorepo with strict separation between the browser storefront/widget, the Express API backend, and external services (Supabase PostgreSQL, Supabase Private Storage, Photoroom v2/edit).
+The system is structured as an npm workspaces monorepo with strict separation between the browser storefront/widget, the Express API backend, and external/storage services (PostgreSQL, Local Private Storage, Photoroom v2/edit).
 
 ```
 Browser (Storefront / Shadow DOM Widget)
   │  x-store-key + x-session-token (HMAC-signed)
   ▼
 Express Backend (apps/backend)
-  ├── routes -> controllers -> services -> repositories -> Prisma -> Supabase PostgreSQL
+  ├── routes -> controllers -> services -> repositories -> Prisma -> PostgreSQL
   ├── Sharp image validation (person photo normalization & EXIF stripping)
-  ├── SupabaseStorageService (private bucket, short-lived signed URLs)
+  ├── LocalStorageService (private directory, HMAC-signed short-lived URLs)
   └── PhotoroomProvider -> POST https://image-api.photoroom.com/v2/edit
 ```
 
